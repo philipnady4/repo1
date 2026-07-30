@@ -961,9 +961,103 @@ function stockQtyByLocation(itemId,warehouseId){
   if(unassigned)rows.push({locationId:'',code:'—',nameAr:'بدون موقع محدد',isActive:true,qty:unassigned});
   return rows;
 }
-function stockValue(itemId,warehouseId){
+/* ---------------- محرك طبقات التكلفة (FIFO / متوسط مرجّح) ---------------- */
+const COST_EPS=1e-6;
+function itemCostMethod(itemId){
   const it=itemById(itemId);
-  return stockQty(itemId,warehouseId)*(it?it.standardCost:0);
+  return (it&&it.costMethod==='fifo')?'fifo':'weighted';
+}
+function itemFallbackCost(itemId){
+  const it=itemById(itemId);
+  return Number(it&&it.standardCost)||0;
+}
+function ledgerMovements(itemId,warehouseId){
+  const rows=[];
+  DB.stockLedger.forEach((l,seq)=>{
+    if(l.itemId!==itemId)return;
+    if(warehouseId&&l.warehouseId!==warehouseId)return;
+    rows.push({l,seq});
+  });
+  rows.sort((a,b)=>String(a.l.date||'').localeCompare(String(b.l.date||''))||(a.seq-b.seq));
+  return rows.map(r=>r.l);
+}
+function layersTotals(layers){
+  let qty=0,value=0;
+  layers.forEach(L=>{qty+=L.qtyRemaining;value+=L.qtyRemaining*L.unitCost;});
+  return {qty,value,avgCost:qty>COST_EPS?value/qty:0};
+}
+function consumeFromLayers(layers,qty,method,fallbackCost){
+  qty=Number(qty)||0;
+  if(qty<=COST_EPS)return {qty:0,totalCost:0,unitCost:0,consumed:[]};
+  if(method==='weighted'){
+    const t=layersTotals(layers);
+    const unitCost=t.qty>COST_EPS?t.avgCost:fallbackCost;
+    const remaining=t.qty-qty;
+    const lastDate=layers.length?layers[layers.length-1].date:'';
+    layers.length=0;
+    if(remaining>COST_EPS)layers.push({qtyRemaining:remaining,unitCost,date:lastDate,refId:null});
+    return {qty,totalCost:qty*unitCost,unitCost,consumed:[{qty,unitCost}]};
+  }
+  let need=qty,totalCost=0;
+  const consumed=[];
+  while(need>COST_EPS&&layers.length){
+    const L=layers[0];
+    const take=Math.min(L.qtyRemaining,need);
+    totalCost+=take*L.unitCost;
+    consumed.push({qty:take,unitCost:L.unitCost,date:L.date,refId:L.refId});
+    L.qtyRemaining-=take;need-=take;
+    if(L.qtyRemaining<=COST_EPS)layers.shift();
+  }
+  if(need>COST_EPS){
+    totalCost+=need*fallbackCost;
+    consumed.push({qty:need,unitCost:fallbackCost,date:'',refId:null});
+  }
+  return {qty,totalCost,unitCost:qty>COST_EPS?totalCost/qty:0,consumed};
+}
+/* يبني طبقات الوارد ويفكّها حسب حركات الخروج — يرجّع الطبقات المتبقّية والمتوسط الحالي */
+function costLayers(itemId,warehouseId){
+  const method=itemCostMethod(itemId);
+  const fallbackCost=itemFallbackCost(itemId);
+  const layers=[];
+  let hasInbound=false;
+  ledgerMovements(itemId,warehouseId).forEach(l=>{
+    const qty=Math.abs(Number(l.qty)||0);
+    if(qty<=COST_EPS)return;
+    if(l.direction==='in'){
+      hasInbound=true;
+      const unitCost=Number(l.unitCost!=null?l.unitCost:fallbackCost)||0;
+      layers.push({qtyRemaining:qty,unitCost,date:l.date||'',refId:l.refId||l.id||null});
+    }else{
+      consumeFromLayers(layers,qty,method,fallbackCost);
+    }
+  });
+  const t=layersTotals(layers);
+  return {method,layers,hasInbound,qty:t.qty,value:t.value,
+    avgCost:t.qty>COST_EPS?t.avgCost:fallbackCost,fallbackCost};
+}
+/* تكلفة الوحدة الحالية: أقدم طبقة لـ FIFO أو المتوسط المرجّح — و standardCost كـ fallback */
+function currentUnitCost(itemId,warehouseId){
+  const c=costLayers(itemId,warehouseId);
+  if(!c.layers.length)return c.fallbackCost;
+  return c.method==='fifo'?c.layers[0].unitCost:c.avgCost;
+}
+/* تكلفة صرف كمية معيّنة حسب طريقة تقييم الصنف */
+function issueCost(itemId,warehouseId,qty){
+  qty=Number(qty)||0;
+  const c=costLayers(itemId,warehouseId);
+  if(qty<=COST_EPS)return {totalCost:0,unitCost:currentUnitCost(itemId,warehouseId),consumed:[]};
+  const r=consumeFromLayers(c.layers,qty,c.method,c.fallbackCost);
+  return {totalCost:r.totalCost,unitCost:r.unitCost||c.fallbackCost,consumed:r.consumed};
+}
+function stockValue(itemId,warehouseId){
+  if(!warehouseId){
+    const whIds=[];
+    DB.stockLedger.forEach(l=>{if(l.itemId===itemId&&whIds.indexOf(l.warehouseId)<0)whIds.push(l.warehouseId);});
+    return whIds.reduce((a,id)=>a+stockValue(itemId,id),0);
+  }
+  const c=costLayers(itemId,warehouseId);
+  if(!c.hasInbound)return stockQty(itemId,warehouseId)*c.fallbackCost;
+  return c.value;
 }
 function totalStockValue(){return DB.items.reduce((a,it)=>a+stockValue(it.id),0);}
 function lowStockItems(){
@@ -1280,6 +1374,19 @@ function openItemCard(id){
 
     '<div class="sec-t">الرصيد حسب المخزن</div><table class="ns"><thead><tr><th>المخزن</th><th>الرصيد</th></tr></thead><tbody>'+
       perWh.map(x=>'<tr><td>'+x.w.nameAr+'</td><td class="num">'+x.qty+'</td></tr>').join('')+'</tbody></table>'+
+    '<div class="sec-t">طبقات التكلفة والتقييم</div>'+
+    '<div class="info-grid">'+cell('طريقة التقييم',itemCostMethod(id)==='fifo'?'FIFO (الوارد أولًا صادر أولًا)':'متوسط مرجّح')+
+      cell('التكلفة الحالية المحسوبة',money(currentUnitCost(id),'ر.س'))+cell('سعر الشراء المسجّل',money(it.standardCost,'ر.س'))+
+      cell('قيمة الطبقات المتبقّية',money(stockValue(id),'ر.س'))+'</div>'+
+    (function(){
+      const rows=[];
+      perWh.forEach(x=>costLayers(id,x.w.id).layers.forEach(L=>rows.push({wh:x.w.nameAr,L})));
+      if(!rows.length)return note('لا توجد طبقات تكلفة لهذا الصنف — التقييم بيستخدم سعر الشراء المسجّل كقيمة احتياطية.');
+      return '<table class="ns"><thead><tr><th>المخزن</th><th>تاريخ الطبقة</th><th>الكمية المتبقّية</th><th>تكلفة الوحدة</th><th>القيمة</th></tr></thead><tbody>'+
+        rows.map(r=>'<tr><td>'+r.wh+'</td><td>'+(r.L.date||'—')+'</td><td class="num">'+Math.round(r.L.qtyRemaining*100)/100+'</td>'+
+          '<td class="num">'+money(r.L.unitCost,'ر.س')+'</td><td class="num">'+money(r.L.qtyRemaining*r.L.unitCost,'ر.س')+'</td></tr>').join('')+
+        '</tbody></table>';
+    })()+
     '<div class="sec-t">توزيع الرصيد على مواقع التخزين</div>'+
     (perWh.some(x=>stockQtyByLocation(id,x.w.id).length)?
       ('<table class="ns"><thead><tr><th>المخزن</th><th>الموقع</th><th>الرصيد</th></tr></thead><tbody>'+
@@ -2378,7 +2485,7 @@ function postDisbursement(id){
   if(short){toast(short.locationId?'✕ الرصيد غير كافٍ لهذا الصنف في الموقع المحدد':'✕ الرصيد غير كافٍ لهذا الصنف في المخزن المحدد');return;}
   v.status='posted';
   v.lines.forEach(l=>{DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:v.warehouseId,locationId:l.locationId||'',itemId:l.itemId,direction:'out',
-    qty:l.qty,unitCost:l.unitCost!=null?l.unitCost:itemById(l.itemId).standardCost,date:v.date,refType:'إذن صرف',refId:v.id});});
+    qty:l.qty,unitCost:issueCost(l.itemId,v.warehouseId,l.qty).unitCost,date:v.date,refType:'إذن صرف',refId:v.id});});
   if(!v.entryNo)v.entryNo=String(260000+DB.disbursementVouchers.indexOf(v));
   logActivity('✅','ترحيل إذن الصرف '+v.code);
   persist();render();toast('✓ تم الترحيل وتحديث الرصيد');
@@ -2537,7 +2644,7 @@ function postDelivery(id){
   if(short){toast(short.locationId?'✕ الرصيد غير كافٍ لهذا الصنف في الموقع المحدد':'✕ الرصيد غير كافٍ لهذا الصنف في المخزن المحدد');return;}
   v.status='posted';
   v.lines.forEach(l=>{DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:v.warehouseId,locationId:l.locationId||'',itemId:l.itemId,direction:'out',
-    qty:l.qty,unitCost:l.unitCost!=null?l.unitCost:itemById(l.itemId).standardCost,date:v.date,refType:'إذن تسليم',refId:v.id});});
+    qty:l.qty,unitCost:issueCost(l.itemId,v.warehouseId,l.qty).unitCost,date:v.date,refType:'إذن تسليم',refId:v.id});});
   if(!v.entryNo)v.entryNo=String(270000+DB.deliveryVouchers.indexOf(v));
   logActivity('✅','ترحيل إذن التسليم '+v.code);
   persist();render();toast('✓ تم الترحيل وتحديث الرصيد');
@@ -2782,13 +2889,27 @@ function opsRecalcView(){
       '</tbody></table>'):note('لا توجد أصناف معلّمة حاليًا — النظام هيعلّم تلقائيًا أي صنف يتأثر بإضافة متأخرة أو تعديل سعر بأثر رجعي.'))+
     '</div>';
   html+='<div class="portlet"><div class="portlet-h"><span>🧮 عمليات إعادة الاحتساب</span><span class="ph-act" onclick="runCostRecalc()">＋ تشغيل إعادة احتساب شامل</span></div><table class="ns"><thead><tr><th>المخزن</th><th>الطريقة</th><th>تاريخ التشغيل</th><th>الأصناف المتأثرة</th><th>الحالة</th></tr></thead><tbody>'+
-    DB.costRecalcs.map(c=>'<tr><td>'+warehouseNameOf(c.warehouseId)+'</td><td>'+(c.method==='fifo'?'FIFO':'متوسط مرجّح')+'</td><td>'+c.runDate+'</td><td class="num">'+c.itemsAffected+'</td><td><span class="badge g">'+c.status+'</span></td></tr>').join('')+
+    DB.costRecalcs.map(c=>'<tr><td>'+warehouseNameOf(c.warehouseId)+'</td><td>'+recalcMethodLabel(c.method)+'</td><td>'+c.runDate+'</td><td class="num">'+c.itemsAffected+'</td><td><span class="badge g">'+c.status+'</span></td></tr>').join('')+
     '</tbody></table></div>';
   return html;
 }
+function recalcMethodLabel(m){return m==='fifo'?'FIFO':m==='mixed'?'مختلطة (حسب الصنف)':'متوسط مرجّح';}
+/* يحدّث standardCost للصنف إلى التكلفة المحسوبة من طبقاته */
+function applyCostRecalcToItem(itemId,warehouseId){
+  const it=itemById(itemId);if(!it)return null;
+  const c=costLayers(itemId,warehouseId);
+  if(!c.hasInbound||!c.layers.length)return it.standardCost;
+  it.standardCost=Math.round((c.method==='fifo'?c.layers[0].unitCost:c.avgCost)*100)/100;
+  return it.standardCost;
+}
+function recalcMethodOf(itemIds){
+  const methods=itemIds.map(id=>itemCostMethod(id));
+  return methods.every(m=>m===methods[0])?(methods[0]||'weighted'):'mixed';
+}
 function runCostRecalcForItem(itemId,warehouseId){
   resolveFlags(itemId,warehouseId);
-  DB.costRecalcs.unshift({id:'CR'+(DB.costRecalcs.length+1),warehouseId,method:'weighted',runDate:dstr(new Date()),status:'مكتمل',itemsAffected:1});
+  DB.costRecalcs.unshift({id:'CR'+(DB.costRecalcs.length+1),warehouseId,method:itemCostMethod(itemId),runDate:dstr(new Date()),status:'مكتمل',itemsAffected:1});
+  applyCostRecalcToItem(itemId,warehouseId);
   logActivity('🧮','تنفيذ إعادة احتساب لصنف '+((itemById(itemId)||{}).nameAr||'—')+' في '+warehouseNameOf(warehouseId));
   persist();render();toast('✓ تم إعادة احتساب هذا الصنف وتحديث القيود المرتبطة');
 }
@@ -2800,13 +2921,14 @@ function dismissRecalcFlags(itemId,warehouseId){
 function runCostRecalcForFlags(){
   const groups=recalcFlagsGrouped();
   if(!groups.length){toast('لا توجد أصناف معلّمة حاليًا');return;}
-  groups.forEach(g=>resolveFlags(g.itemId,g.warehouseId));
-  DB.costRecalcs.unshift({id:'CR'+(DB.costRecalcs.length+1),warehouseId:groups[0].warehouseId,method:'weighted',runDate:dstr(new Date()),status:'مكتمل',itemsAffected:groups.length});
+  groups.forEach(g=>{resolveFlags(g.itemId,g.warehouseId);applyCostRecalcToItem(g.itemId,g.warehouseId);});
+  DB.costRecalcs.unshift({id:'CR'+(DB.costRecalcs.length+1),warehouseId:groups[0].warehouseId,method:recalcMethodOf(groups.map(g=>g.itemId)),runDate:dstr(new Date()),status:'مكتمل',itemsAffected:groups.length});
   logActivity('🧮','تنفيذ إعادة احتساب لكل الأصناف المعلّمة ('+groups.length+')');
   persist();render();toast('✓ تم إعادة احتساب كل الأصناف المعلّمة');
 }
 function runCostRecalc(){
-  DB.costRecalcs.unshift({id:'CR'+(DB.costRecalcs.length+1),warehouseId:DB.warehouses[0].id,method:'weighted',runDate:dstr(new Date()),status:'مكتمل',itemsAffected:DB.items.length});
+  DB.items.forEach(it=>applyCostRecalcToItem(it.id));
+  DB.costRecalcs.unshift({id:'CR'+(DB.costRecalcs.length+1),warehouseId:DB.warehouses[0].id,method:recalcMethodOf(DB.items.map(it=>it.id)),runDate:dstr(new Date()),status:'مكتمل',itemsAffected:DB.items.length});
   logActivity('🧮','تشغيل إعادة احتساب التكاليف الشامل');
   persist();render();toast('✓ تم إعادة احتساب التكاليف لكل الأصناف');
 }
@@ -2996,7 +3118,7 @@ function approveMaterialRequest(id){
   if(short){toast('✕ الرصيد غير كافٍ لأحد الأصناف في المخزن المحدد');return;}
   r.status='fulfilled';
   r.lines.forEach(l=>{DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:r.warehouseId,itemId:l.itemId,direction:'out',
-    qty:l.qty,unitCost:itemById(l.itemId).standardCost,date:r.date,refType:'طلب مواد',refId:r.id});});
+    qty:l.qty,unitCost:issueCost(l.itemId,r.warehouseId,l.qty).unitCost,date:r.date,refType:'طلب مواد',refId:r.id});});
   logActivity('✅','اعتماد وتنفيذ طلب مواد '+r.code);
   persist();render();toast('✓ تم اعتماد الطلب وصرف الكميات');
 }
@@ -3257,7 +3379,7 @@ function returnTempRequest(id){
   if(short){toast('✕ الرصيد غير كافٍ لأحد الأصناف لإتمام الإرجاع');return;}
   r.status='returned';r.returnedDate=dstr(new Date());
   r.lines.forEach(l=>{DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:r.warehouseId,locationId:l.locationId||'',itemId:l.itemId,direction:'out',
-    qty:l.qty,unitCost:itemById(l.itemId).standardCost,date:r.returnedDate,refType:'إرجاع استلام مؤقت',refId:r.id});});
+    qty:l.qty,unitCost:issueCost(l.itemId,r.warehouseId,l.qty).unitCost,date:r.returnedDate,refType:'إرجاع استلام مؤقت',refId:r.id});});
   logActivity('↩','إرجاع أصناف طلب استلام مؤقت '+r.code+' لصاحبها');
   persist();render();toast('✓ تم إرجاع الأصناف وإقفال الطلب');
 }
@@ -3656,6 +3778,7 @@ function confirmTransferIssue(id){
   const short=t.lines.find(l=>stockQty(l.itemId,t.fromWarehouseId,l.locationId)<l.qtyDoc);
   if(short){toast(short.locationId?'✕ الرصيد غير كافٍ لأحد الأصناف في الموقع المحدد بالمخزن المرسل':'✕ الرصيد غير كافٍ لأحد الأصناف في المخزن المرسل');return;}
   t.lines.forEach(l=>{l.qtyIssued=l.qtyDoc;
+    l.unitCost=issueCost(l.itemId,t.fromWarehouseId,l.qtyDoc).unitCost;
     DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:t.fromWarehouseId,locationId:l.locationId||'',itemId:l.itemId,direction:'out',
       qty:l.qtyDoc,unitCost:l.unitCost,date:t.date,refType:'تحويل صادر',refId:t.id});});
   const issId='ISS'+(DB.disbursementVouchers.length+1);
@@ -3846,7 +3969,8 @@ function finalizeCount(sessionId){
   s.lines.forEach(l=>{
     if(l.actualQty!==null&&l.variance!==0){
       DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:s.warehouseId,locationId:l.locationId||'',itemId:l.itemId,
-        direction:l.variance>0?'in':'out',qty:Math.abs(l.variance),unitCost:itemById(l.itemId).standardCost,
+        direction:l.variance>0?'in':'out',qty:Math.abs(l.variance),
+        unitCost:l.variance>0?(l.unitCost!=null?l.unitCost:itemFallbackCost(l.itemId)):issueCost(l.itemId,s.warehouseId,Math.abs(l.variance)).unitCost,
         date:dstr(new Date()),refType:'تسوية جرد',refId:s.id});
     }
   });
@@ -3914,7 +4038,7 @@ function createCountSettlement(){
       lines:shortLines.map(r=>({itemId:r.itemId,qty:r.shortage,unitId:r.unitId,unitCost:r.unitCost,locationId:r.locationId||''}))});
     DB.disbursementVouchers.push(issV);
     shortLines.forEach(r=>DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:s.warehouseId,locationId:r.locationId||'',itemId:r.itemId,direction:'out',
-      qty:r.shortage,unitCost:r.unitCost,date:s.countDate,refType:'تسوية جرد - عجز',refId:s.id}));
+      qty:r.shortage,unitCost:issueCost(r.itemId,s.warehouseId,r.shortage).unitCost,date:s.countDate,refType:'تسوية جرد - عجز',refId:s.id}));
     s.settlementIssueId=issId;s.settlementIssueCode=issV.code;
   }
   if(surplusLines.length){
