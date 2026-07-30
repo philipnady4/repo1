@@ -286,6 +286,14 @@ function migrateSchema(){
   });
   (DB.warehouses||[]).forEach(w=>{
     if(w.branchId===undefined||!DB.branches.find(b=>b.id===w.branchId))w.branchId=(DB.branches[0]||{}).id||'';
+    if(!Array.isArray(w.locations))w.locations=[];
+    w.locations.forEach(l=>{
+      if(l.aisle===undefined)l.aisle='';
+      if(l.rack===undefined)l.rack='';
+      if(l.shelf===undefined)l.shelf='';
+      if(l.bin===undefined)l.bin='';
+      if(l.isActive===undefined)l.isActive=true;
+    });
   });
   if(!Array.isArray(DB.userRoles)||!DB.userRoles.length)DB.userRoles=['مدير مخزن','مستخدم تشغيل','مراجع مالي','مسؤول نظام'];
   if(!Array.isArray(DB.users)||!DB.users.length)DB.users=[
@@ -352,6 +360,7 @@ function ensureDisbursementExtras(v){
     l.unitId=l.unitId||(itemById(l.itemId)||{}).unitId||(DB.units[0]||{}).id;
     l.unitCost=l.unitCost!=null?l.unitCost:(itemById(l.itemId)||{}).standardCost||0;
     l.batch=l.batch||'';
+    l.locationId=l.locationId||'';
     l.costCenterCode=l.costCenterCode||'';
     l.costCenterName=l.costCenterName||'';
   });
@@ -379,6 +388,7 @@ function ensureAdditionExtras(v){
   (v.lines||[]).forEach(l=>{
     l.unitId=l.unitId||(itemById(l.itemId)||{}).unitId||(DB.units[0]||{}).id;
     l.batch=l.batch||'';
+    l.locationId=l.locationId||'';
     l.costCenterCode=l.costCenterCode||'';
     l.costCenterName=l.costCenterName||'';
     l.refNo=l.refNo||'';
@@ -412,6 +422,7 @@ function ensureDeliveryExtras(v){
     l.unitId=l.unitId||(itemById(l.itemId)||{}).unitId||(DB.units[0]||{}).id;
     l.unitCost=l.unitCost!=null?l.unitCost:(itemById(l.itemId)||{}).standardCost||0;
     l.batch=l.batch||'';
+    l.locationId=l.locationId||'';
     l.costCenterCode=l.costCenterCode||'';
     l.costCenterName=l.costCenterName||'';
   });
@@ -439,6 +450,7 @@ function ensureReceiptExtras(v){
     l.unitId=l.unitId||(itemById(l.itemId)||{}).unitId||(DB.units[0]||{}).id;
     l.unitCost=l.unitCost!=null?l.unitCost:(itemById(l.itemId)||{}).standardCost||0;
     l.batch=l.batch||'';
+    l.locationId=l.locationId||'';
     l.costCenterCode=l.costCenterCode||'';
     l.costCenterName=l.costCenterName||'';
   });
@@ -495,6 +507,8 @@ function ensureTransferExtras(t){
     l.qtyIssued=l.qtyIssued!=null?l.qtyIssued:0;
     l.qtyReceived=l.qtyReceived!=null?l.qtyReceived:0;
     l.batch=l.batch||'';
+    l.locationId=l.locationId||'';
+    l.toLocationId=l.toLocationId||'';
   });
   t._ext=true;
   return t;
@@ -516,13 +530,28 @@ function seed(){
   /* --- المخازن --- */
   DB.warehouses=[
     {id:'WH1',code:'MW-RY',nameAr:'المخزن الرئيسي — الرياض',location:'الرياض — المنطقة الصناعية الثانية',isActive:true,branchId:'BR1',
-      keepers:[{id:'K1',name:'ماجد العتيبي',isPrimary:true},{id:'K2',name:'فهد الحربي',isPrimary:false},{id:'K3',name:'ياسر القحطاني',isPrimary:false}]},
+      keepers:[{id:'K1',name:'ماجد العتيبي',isPrimary:true},{id:'K2',name:'فهد الحربي',isPrimary:false},{id:'K3',name:'ياسر القحطاني',isPrimary:false}],
+      locations:[
+        {id:'WH1-L1',code:'A-01-01',nameAr:'ممر A — رف 01 — رفّة 01 — صندوق 01',aisle:'A',rack:'01',shelf:'01',bin:'01',isActive:true},
+        {id:'WH1-L2',code:'A-01-02',nameAr:'ممر A — رف 01 — رفّة 01 — صندوق 02',aisle:'A',rack:'01',shelf:'01',bin:'02',isActive:true},
+      ]},
     {id:'WH2',code:'MW-JD',nameAr:'مخزن فرع جدة',location:'جدة — حي الصناعية',isActive:true,branchId:'BR2',
-      keepers:[{id:'K4',name:'سلطان الدوسري',isPrimary:true},{id:'K5',name:'خالد الزهراني',isPrimary:false}]},
+      keepers:[{id:'K4',name:'سلطان الدوسري',isPrimary:true},{id:'K5',name:'خالد الزهراني',isPrimary:false}],
+      locations:[
+        {id:'WH2-L1',code:'B-01-01',nameAr:'ممر B — رف 01 — رفّة 01 — صندوق 01',aisle:'B',rack:'01',shelf:'01',bin:'01',isActive:true},
+        {id:'WH2-L2',code:'B-02-01',nameAr:'ممر B — رف 02 — رفّة 01 — صندوق 01',aisle:'B',rack:'02',shelf:'01',bin:'01',isActive:true},
+      ]},
     {id:'WH3',code:'MW-CA',nameAr:'المخزن الخلفي — القاهرة',location:'القاهرة — منطقة العبور الصناعية',isActive:true,branchId:'BR4',
-      keepers:[{id:'K6',name:'مصطفى عوض',isPrimary:true}]},
+      keepers:[{id:'K6',name:'مصطفى عوض',isPrimary:true}],
+      locations:[
+        {id:'WH3-L1',code:'C-01-01',nameAr:'ممر C — رف 01 — رفّة 01 — صندوق 01',aisle:'C',rack:'01',shelf:'01',bin:'01',isActive:true},
+      ]},
     {id:'WH4',code:'MW-DM',nameAr:'مخزن فرع الدمام',location:'الدمام — المنطقة الصناعية الأولى',isActive:true,branchId:'BR3',
-      keepers:[{id:'K7',name:'بندر المطيري',isPrimary:true},{id:'K8',name:'تركي العنزي',isPrimary:false}]},
+      keepers:[{id:'K7',name:'بندر المطيري',isPrimary:true},{id:'K8',name:'تركي العنزي',isPrimary:false}],
+      locations:[
+        {id:'WH4-L1',code:'D-01-01',nameAr:'ممر D — رف 01 — رفّة 01 — صندوق 01',aisle:'D',rack:'01',shelf:'01',bin:'01',isActive:true},
+        {id:'WH4-L2',code:'D-02-01',nameAr:'ممر D — رف 02 — رفّة 01 — صندوق 01',aisle:'D',rack:'02',shelf:'01',bin:'01',isActive:true},
+      ]},
   ];
 
   /* --- وحدات القياس --- */
@@ -657,7 +686,8 @@ function seed(){
     DB.items.forEach(it=>{
       if(Math.random()<0.75){
         const qty=randInt(it.minQty,it.maxQty);
-        DB.stockLedger.push({id:'SL'+(ledSeq++), warehouseId:w.id, itemId:it.id, direction:'in',
+        const loc=(w.locations||[]).length?rand(w.locations):null;
+        DB.stockLedger.push({id:'SL'+(ledSeq++), warehouseId:w.id, locationId:loc?loc.id:'', itemId:it.id, direction:'in',
           qty, unitCost:it.standardCost, date:dstr(addDays(today,-randInt(30,180))), refType:'رصيد افتتاحي', refId:null});
       }
     });
@@ -906,12 +936,30 @@ function renderTabs(){
 function empName(id){const e=DB.employees.find(x=>x.id===id);return e?e.name:'—';}
 function itemById(id){return DB.items.find(i=>i.id===id);}
 function warehouseById(id){return DB.warehouses.find(w=>w.id===id);}
+function warehouseLocations(whId){const w=warehouseById(whId);return (w&&w.locations)||[];}
+function activeLocations(whId){return warehouseLocations(whId).filter(l=>l.isActive);}
+function locationById(whId,locId){return warehouseLocations(whId).find(l=>l.id===locId);}
+function locationName(whId,locId){
+  const l=locationById(whId,locId);
+  if(!l)return '—';
+  return l.nameAr?(l.code+' — '+l.nameAr):l.code;
+}
+function locationGenId(whId){return whId+'-L'+(warehouseLocations(whId).length+1)+'-'+Date.now().toString().slice(-4);}
+function locationCodeOf(l){return [l.aisle,l.rack,l.shelf,l.bin].filter(Boolean).join('-');}
 function unitById(id){const u=DB.units.find(x=>x.id===id);return u?u.symbol:'';}
 function categoryName(id){const c=DB.itemCategories.find(x=>x.id===id);return c?c.nameAr:'—';}
 function categoryById(id){return DB.itemCategories.find(x=>x.id===id);}
-function stockQty(itemId,warehouseId){
-  return DB.stockLedger.filter(l=>l.itemId===itemId&&(!warehouseId||l.warehouseId===warehouseId))
+function stockQty(itemId,warehouseId,locationId){
+  return DB.stockLedger.filter(l=>l.itemId===itemId&&(!warehouseId||l.warehouseId===warehouseId)&&(!locationId||l.locationId===locationId))
     .reduce((a,l)=>a+(l.direction==='in'?l.qty:-l.qty),0);
+}
+function stockQtyByLocation(itemId,warehouseId){
+  const w=warehouseById(warehouseId);
+  const rows=((w&&w.locations)||[]).map(loc=>({locationId:loc.id,code:loc.code,nameAr:loc.nameAr,isActive:loc.isActive,qty:stockQty(itemId,warehouseId,loc.id)}));
+  const unassigned=DB.stockLedger.filter(l=>l.itemId===itemId&&l.warehouseId===warehouseId&&!l.locationId)
+    .reduce((a,l)=>a+(l.direction==='in'?l.qty:-l.qty),0);
+  if(unassigned)rows.push({locationId:'',code:'—',nameAr:'بدون موقع محدد',isActive:true,qty:unassigned});
+  return rows;
 }
 function stockValue(itemId,warehouseId){
   const it=itemById(itemId);
@@ -1232,6 +1280,11 @@ function openItemCard(id){
 
     '<div class="sec-t">الرصيد حسب المخزن</div><table class="ns"><thead><tr><th>المخزن</th><th>الرصيد</th></tr></thead><tbody>'+
       perWh.map(x=>'<tr><td>'+x.w.nameAr+'</td><td class="num">'+x.qty+'</td></tr>').join('')+'</tbody></table>'+
+    '<div class="sec-t">توزيع الرصيد على مواقع التخزين</div>'+
+    (perWh.some(x=>stockQtyByLocation(id,x.w.id).length)?
+      ('<table class="ns"><thead><tr><th>المخزن</th><th>الموقع</th><th>الرصيد</th></tr></thead><tbody>'+
+      perWh.map(x=>stockQtyByLocation(id,x.w.id).map(r=>'<tr><td>'+x.w.nameAr+'</td><td>'+(r.nameAr?(r.code+' — '+r.nameAr):r.code)+(r.isActive?'':' <span class="badge m">معطّل</span>')+'</td><td class="num">'+r.qty+'</td></tr>').join('')).join('')+
+      '</tbody></table>'):note('لا توجد مواقع تخزين معرّفة على المخازن التي بها رصيد لهذا الصنف.'))+
     (batches.length?'<div class="sec-t">الباتشات</div><table class="ns"><thead><tr><th>رقم الباتش</th><th>تاريخ الصنع</th><th>الصلاحية</th><th>الكمية</th></tr></thead><tbody>'+
       batches.map(b=>'<tr><td class="mono">'+b.batchNo+'</td><td>'+b.mfgDate+'</td><td>'+(b.expiryDate?(daysUntil(b.expiryDate)<0?'<span class="badge r">'+b.expiryDate+' منتهي</span>':daysUntil(b.expiryDate)<=60?'<span class="badge a">'+b.expiryDate+'</span>':b.expiryDate):'—')+'</td><td class="num">'+b.qty+'</td></tr>').join('')+'</tbody></table>':''));
 }
@@ -1427,14 +1480,14 @@ function confirmNewWarehouseForBranch(branchId){
   if(!name){toast('⚠ من فضلك أدخل اسم المخزن');return;}
   const id='WH'+(DB.warehouses.length+1);
   DB.warehouses.push({id,code:val('nbw_code')||('MW-'+(DB.warehouses.length+1)),nameAr:name,branchId,
-    location:val('nbw_loc')||'—',isActive:true,keepers:[]});
+    location:val('nbw_loc')||'—',isActive:true,keepers:[],locations:[]});
   logActivity('🏢','إضافة مخزن جديد ('+name+') تحت فرع '+branchNameOf(branchId));
   persist();openBranchWarehouses(branchId);render();toast('✓ تم إضافة المخزن');
 }
 function stgWarehousesView(){
-  return note('كل مخزن تابع لفرع رئيسي واحد، وممكن يكون له أكثر من أمين مخزن (مثلاً لتغطية الورديات أو المناطق) — لازم دايمًا يكون فيه أمين واحد "رئيسي" مسؤول عن الاعتماد النهائي، والباقي أمناء مساعدين.')+
-    '<div class="portlet"><div class="portlet-h"><span>🏢 المخازن ('+DB.warehouses.length+')</span><span class="ph-act" onclick="openNewWarehouse()">＋ مخزن جديد</span></div><table class="ns"><thead><tr><th>الكود</th><th>المخزن</th><th>الفرع</th><th>الموقع</th><th>أمناء المخزن</th><th>القيمة الحالية</th><th>الحالة</th><th></th></tr></thead><tbody>'+
-    DB.warehouses.map(w=>'<tr><td class="mono">'+w.code+'</td><td><b>'+w.nameAr+'</b></td><td>'+branchNameOf(w.branchId)+'</td><td>'+w.location+'</td><td>'+keepersCell(w)+'</td><td class="num">'+money(DB.items.reduce((a,it)=>a+stockValue(it.id,w.id),0),'ر.س')+'</td><td>'+(w.isActive?'<span class="badge g">نشط</span>':'<span class="badge m">معطّل</span>')+'</td><td><a onclick="openWarehouseKeepers(\''+w.id+'\')">إدارة الأمناء</a></td></tr>').join('')+
+  return note('كل مخزن تابع لفرع رئيسي واحد، وممكن يكون له أكثر من أمين مخزن (مثلاً لتغطية الورديات أو المناطق) — لازم دايمًا يكون فيه أمين واحد "رئيسي" مسؤول عن الاعتماد النهائي، والباقي أمناء مساعدين. وكل مخزن ممكن يتقسم داخليًا لمواقع تخزين (ممر / رف / رفّة / صندوق) يتم الصرف والإضافة منها.')+
+    '<div class="portlet"><div class="portlet-h"><span>🏢 المخازن ('+DB.warehouses.length+')</span><span class="ph-act" onclick="openNewWarehouse()">＋ مخزن جديد</span></div><table class="ns"><thead><tr><th>الكود</th><th>المخزن</th><th>الفرع</th><th>الموقع</th><th>أمناء المخزن</th><th>مواقع التخزين</th><th>القيمة الحالية</th><th>الحالة</th><th></th><th></th></tr></thead><tbody>'+
+    DB.warehouses.map(w=>'<tr><td class="mono">'+w.code+'</td><td><b>'+w.nameAr+'</b></td><td>'+branchNameOf(w.branchId)+'</td><td>'+w.location+'</td><td>'+keepersCell(w)+'</td><td class="num">'+((w.locations||[]).length)+'</td><td class="num">'+money(DB.items.reduce((a,it)=>a+stockValue(it.id,w.id),0),'ر.س')+'</td><td>'+(w.isActive?'<span class="badge g">نشط</span>':'<span class="badge m">معطّل</span>')+'</td><td><a onclick="openWarehouseKeepers(\''+w.id+'\')">إدارة الأمناء</a></td><td><a onclick="openWarehouseLocations(\''+w.id+'\')">إدارة المواقع</a></td></tr>').join('')+
     '</tbody></table></div>';
 }
 function openNewWarehouse(){
@@ -1453,7 +1506,7 @@ function confirmNewWarehouse(){
   const keeperName=(val('nw_keeper')||'').trim();
   DB.warehouses.push({id,code:val('nw_code')||('MW-'+(DB.warehouses.length+1)),nameAr:val('nw_name')||'مخزن جديد',
     branchId:val('nw_branch')||(DB.branches[0]||{}).id||'',
-    location:val('nw_loc')||'—',isActive:true,keepers:keeperName?[{id:keeperGenId(),name:keeperName,isPrimary:true}]:[]});
+    location:val('nw_loc')||'—',isActive:true,keepers:keeperName?[{id:keeperGenId(),name:keeperName,isPrimary:true}]:[],locations:[]});
   logActivity('🏢','إضافة مخزن جديد: '+val('nw_name'));
   persist();closeOv();render();toast('✓ تم إضافة المخزن');
 }
@@ -1496,6 +1549,50 @@ function removeKeeperUI(whId,keeperId){
   w.keepers=w.keepers.filter(k=>k.id!==keeperId);
   logActivity('🗑️','حذف أمين مخزن من '+w.nameAr);
   persist();openWarehouseKeepers(whId);render();toast('✓ تم حذف الأمين');
+}
+function openWarehouseLocations(whId){
+  const w=warehouseById(whId);if(!w)return;
+  const locs=w.locations||[];
+  ov('🗃️ مواقع التخزين — '+w.nameAr,
+    note('موقع التخزين هو أصغر وحدة داخل المخزن (ممر / رف / رفّة / صندوق) — وبيتم تتبّع الرصيد على مستواه عند اختياره في بنود الأذون.')+
+    (locs.length?('<table class="ns"><thead><tr><th>الكود</th><th>الاسم</th><th>الممر</th><th>الرف</th><th>الرفّة</th><th>الصندوق</th><th>الحالة</th><th></th></tr></thead><tbody>'+
+      locs.map(l=>'<tr><td class="mono">'+l.code+'</td><td>'+(l.nameAr||'—')+'</td><td>'+(l.aisle||'—')+'</td><td>'+(l.rack||'—')+'</td><td>'+(l.shelf||'—')+'</td><td>'+(l.bin||'—')+'</td>'+
+        '<td>'+(l.isActive?'<span class="badge g">نشط</span>':'<span class="badge m">معطّل</span>')+'</td>'+
+        '<td><a onclick="toggleLocationActiveUI(\''+w.id+'\',\''+l.id+'\')">'+(l.isActive?'تعطيل':'تنشيط')+'</a> · '+
+        '<a onclick="removeLocationUI(\''+w.id+'\',\''+l.id+'\')" style="color:var(--wh-red)">حذف</a></td></tr>').join('')+
+      '</tbody></table>'):note('لا توجد مواقع تخزين لهذا المخزن حاليًا — أضف موقعًا من النموذج بالأسفل.'))+
+    '<div class="sec-t">إضافة موقع جديد</div>'+
+    '<div class="field-grid">'+fldIn('wl_aisle','الممر (Aisle)','A')+fldIn('wl_rack','الرف (Rack)','01')+
+      fldIn('wl_shelf','الرفّة (Shelf)','01')+fldIn('wl_bin','الصندوق (Bin)','01')+
+      fldIn('wl_code','كود الموقع (اختياري)','')+fldIn('wl_name','اسم الموقع (اختياري)','')+'</div>'+
+    '<div style="margin-top:16px"><button class="btn btn-p" onclick="addLocationUI(\''+w.id+'\')">إضافة</button><button class="btn" onclick="closeOv()">إغلاق</button></div>');
+}
+function addLocationUI(whId){
+  const w=warehouseById(whId);if(!w)return;
+  if(!w.locations)w.locations=[];
+  const aisle=(val('wl_aisle')||'').trim(),rack=(val('wl_rack')||'').trim(),shelf=(val('wl_shelf')||'').trim(),bin=(val('wl_bin')||'').trim();
+  const code=((val('wl_code')||'').trim())||locationCodeOf({aisle,rack,shelf,bin});
+  if(!code){toast('⚠ من فضلك أدخل كود الموقع أو بيانات الممر/الرف');return;}
+  if(w.locations.some(l=>l.code===code)){toast('⚠ يوجد موقع بنفس الكود بالفعل');return;}
+  w.locations.push({id:locationGenId(whId),code,nameAr:(val('wl_name')||'').trim(),aisle,rack,shelf,bin,isActive:true});
+  logActivity('🗃️','إضافة موقع تخزين ('+code+') إلى '+w.nameAr);
+  persist();openWarehouseLocations(whId);render();toast('✓ تم إضافة الموقع');
+}
+function removeLocationUI(whId,locId){
+  const w=warehouseById(whId);if(!w)return;
+  const target=locationById(whId,locId);if(!target)return;
+  const used=DB.stockLedger.some(l=>l.warehouseId===whId&&l.locationId===locId);
+  if(used){toast('⚠ لا يمكن حذف موقع عليه حركات مخزنية — عطّله بدل الحذف');return;}
+  w.locations=(w.locations||[]).filter(l=>l.id!==locId);
+  logActivity('🗑️','حذف موقع تخزين ('+target.code+') من '+w.nameAr);
+  persist();openWarehouseLocations(whId);render();toast('✓ تم حذف الموقع');
+}
+function toggleLocationActiveUI(whId,locId){
+  const w=warehouseById(whId);if(!w)return;
+  const target=locationById(whId,locId);if(!target)return;
+  target.isActive=!target.isActive;
+  logActivity(target.isActive?'✓':'⛔',(target.isActive?'تنشيط':'تعطيل')+' موقع تخزين ('+target.code+') في '+w.nameAr);
+  persist();openWarehouseLocations(whId);render();toast('✓ تم تحديث حالة الموقع');
 }
 function userWarehousesCell(u){
   const ids=u.warehouseIds||[];
@@ -1936,6 +2033,10 @@ function vStatusBadge(s){return {posted:'<span class="badge g">مُرحَّل</s
 /* أدوات عرض خاصة بشاشة إذن الإضافة (تدعم تعطيل الحقول بعد الترحيل) */
 function fAIn(id,label,value,type,dis){return '<div class="fld"><label>'+label+'</label><input id="'+id+'" type="'+(type||'text')+'" value="'+(value==null?'':value)+'" '+(dis?'disabled':'')+'></div>';}
 function fASel(id,label,labels,values,selected,dis){return '<div class="fld"><label>'+label+'</label><select id="'+id+'" '+(dis?'disabled':'')+'>'+labels.map((l,i)=>'<option value="'+values[i]+'" '+(values[i]===selected?'selected':'')+'>'+l+'</option>').join('')+'</select></div>';}
+function fALocSel(id,label,whId,selected,dis){
+  const locs=activeLocations(whId);
+  return fASel(id,label||'الموقع',['— بدون موقع —'].concat(locs.map(l=>l.nameAr?(l.code+' — '+l.nameAr):l.code)),[''].concat(locs.map(l=>l.id)),selected||'',dis);
+}
 function fALookup(id,label,numPh,namePh,numVal,nameVal,dis){return '<div class="fld"><label>'+label+'</label><div style="display:flex;gap:6px">'+
   '<input id="'+id+'_num" class="mono" style="width:120px;flex:none" placeholder="'+numPh+'" value="'+(numVal||'')+'" '+(dis?'disabled':'')+'>'+
   '<input id="'+id+'_name" style="flex:1" placeholder="'+namePh+'" value="'+(nameVal||'')+'" '+(dis?'disabled':'')+'></div></div>';}
@@ -2013,18 +2114,19 @@ function additionDetailPage(id){
       fAIn('al_price','سعر الوحدة','0','number',false)+
       fAIn('al_batch','BATCH','','text',false)+
     '</div><div class="field-grid" style="grid-template-columns:repeat(3,1fr);margin-top:10px">'+
+      fALocSel('al_loc','موقع التخزين',v.warehouseId,'',false)+
       fALookup('al_cc','مركز التكلفة','رقم مركز التكلفة','اسم مركز التكلفة','','',false)+
       fAIn('al_ref','رقم المرجع','','text',false)+
     '</div><div style="margin-top:10px"><button class="btn btn-p btn-sm" onclick="addAdditionLine(\''+v.id+'\')">＋ إضافة</button></div>';
   }
   const linesRows=v.lines.length?v.lines.map((l,i)=>{
     const it=itemById(l.itemId)||{};const u=DB.units.find(x=>x.id===l.unitId)||{};const net=(l.qty||0)*(l.unitCost||0);
-    return '<tr><td class="mono">'+(it.code||'—')+'</td><td>'+(it.nameAr||'—')+'</td><td class="num">'+num2(l.qty)+'</td><td>'+(u.nameAr||'—')+'</td><td class="num">'+num2(l.unitCost)+'</td><td>'+(l.batch||'—')+'</td><td class="num">'+num2(net)+'</td><td class="mono">'+(l.costCenterCode||'—')+'</td><td>'+(l.costCenterName||'—')+'</td><td class="mono">'+(l.refNo||'—')+'</td>'+
+    return '<tr><td class="mono">'+(it.code||'—')+'</td><td>'+(it.nameAr||'—')+'</td><td class="num">'+num2(l.qty)+'</td><td>'+(u.nameAr||'—')+'</td><td class="num">'+num2(l.unitCost)+'</td><td>'+(l.batch||'—')+'</td><td>'+locationName(v.warehouseId,l.locationId)+'</td><td class="num">'+num2(net)+'</td><td class="mono">'+(l.costCenterCode||'—')+'</td><td>'+(l.costCenterName||'—')+'</td><td class="mono">'+(l.refNo||'—')+'</td>'+
       (editable?'<td><a onclick="removeAdditionLine(\''+v.id+'\','+i+')">حذف</a></td>':'')+'</tr>';
-  }).join(''):'<tr><td colspan="11"><div class="empty">لم تتم إضافة أصناف بعد</div></td></tr>';
-  const totalsRow=v.lines.length?('<tr style="font-weight:800;background:var(--wh-row-alt)"><td colspan="2">المجموع</td><td class="num">'+num2(v.lines.reduce((a,l)=>a+(l.qty||0),0))+'</td><td></td><td></td><td></td><td class="num">'+money(v.total,'ر.س')+'</td><td colspan="'+(editable?4:3)+'"></td></tr>'):'';
+  }).join(''):'<tr><td colspan="12"><div class="empty">لم تتم إضافة أصناف بعد</div></td></tr>';
+  const totalsRow=v.lines.length?('<tr style="font-weight:800;background:var(--wh-row-alt)"><td colspan="2">المجموع</td><td class="num">'+num2(v.lines.reduce((a,l)=>a+(l.qty||0),0))+'</td><td></td><td></td><td></td><td></td><td class="num">'+money(v.total,'ر.س')+'</td><td colspan="'+(editable?4:3)+'"></td></tr>'):'';
   html+='<div class="portlet"><div class="portlet-h"><span>📦 الأصناف</span></div><div class="portlet-b">'+itemsForm+
-    '<table class="ns" style="margin-top:14px"><thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>الكمية</th><th>الوحدة</th><th>سعر الوحدة</th><th>Batch</th><th>الصافي</th><th>رقم مركز التكلفة</th><th>اسم مركز التكلفة</th><th>رقم المرجع</th>'+(editable?'<th></th>':'')+'</tr></thead><tbody>'+
+    '<table class="ns" style="margin-top:14px"><thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>الكمية</th><th>الوحدة</th><th>سعر الوحدة</th><th>Batch</th><th>موقع التخزين</th><th>الصافي</th><th>رقم مركز التكلفة</th><th>اسم مركز التكلفة</th><th>رقم المرجع</th>'+(editable?'<th></th>':'')+'</tr></thead><tbody>'+
     linesRows+totalsRow+'</tbody></table></div></div>';
 
   /* خيارات متقدمة */
@@ -2066,7 +2168,7 @@ function addAdditionLine(id){
   const it=itemById(val('al_item'));if(!it){toast('⚠ من فضلك اختر الصنف');return;}
   const qty=Number(val('al_qty'))||1,price=Number(val('al_price'))||it.standardCost||0;
   const cc=lookupVal('al_cc');
-  v.lines.push({itemId:it.id,qty,unitId:val('al_unit')||it.unitId,unitCost:price,batch:val('al_batch'),
+  v.lines.push({itemId:it.id,qty,unitId:val('al_unit')||it.unitId,unitCost:price,batch:val('al_batch'),locationId:val('al_loc')||'',
     costCenterCode:cc.num,costCenterName:cc.name,refNo:val('al_ref')});
   v.total=v.lines.reduce((a,l)=>a+(l.qty||0)*(l.unitCost||0),0);
   persist();render();toast('✓ تم إضافة الصنف');
@@ -2101,7 +2203,7 @@ function postAddition(id){
   const v=DB.additionVouchers.find(x=>x.id===id);if(!v||v.status!=='draft')return;
   if(!v.lines.length){toast('⚠ أضف صنف واحد على الأقل قبل الترحيل');return;}
   v.status='posted';
-  v.lines.forEach(l=>{DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:v.warehouseId,itemId:l.itemId,direction:'in',
+  v.lines.forEach(l=>{DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:v.warehouseId,locationId:l.locationId||'',itemId:l.itemId,direction:'in',
     qty:l.qty,unitCost:l.unitCost,date:v.date,refType:'إذن إضافة',refId:v.id});});
   if(!v.entryNo)v.entryNo=String(261000+DB.additionVouchers.indexOf(v));
   const daysLate=Math.round((new Date()-new Date(v.date))/86400000);
@@ -2195,17 +2297,18 @@ function disbursementDetailPage(id){
       fAIn('dl_price','السعر','0','number',false)+
       fAIn('dl_batch','BATCH','','text',false)+
     '</div><div class="field-grid" style="grid-template-columns:repeat(2,1fr);margin-top:10px">'+
+      fALocSel('dl_loc','موقع التخزين (المنصرف منه)',v.warehouseId,'',false)+
       fALookup('dl_cc','مركز التكلفة','رقم مركز التكلفة','اسم مركز التكلفة','','',false)+
     '</div><div style="margin-top:10px"><button class="btn btn-p btn-sm" onclick="addDisbursementLine(\''+v.id+'\')">＋ إضافة</button></div>';
   }
   const linesRows=v.lines.length?v.lines.map((l,i)=>{
     const it=itemById(l.itemId)||{};const u=DB.units.find(x=>x.id===l.unitId)||{};const net=(l.qty||0)*(l.unitCost||0);
-    return '<tr><td class="mono">'+(it.code||'—')+'</td><td>'+(it.nameAr||'—')+'</td><td class="num">'+num2(l.qty)+'</td><td>'+(u.nameAr||'—')+'</td><td class="num">'+num2(l.unitCost)+'</td><td>'+(l.batch||'—')+'</td><td class="mono">'+(l.costCenterCode||'—')+'</td><td>'+(l.costCenterName||'—')+'</td><td class="num">'+num2(net)+'</td>'+
+    return '<tr><td class="mono">'+(it.code||'—')+'</td><td>'+(it.nameAr||'—')+'</td><td class="num">'+num2(l.qty)+'</td><td>'+(u.nameAr||'—')+'</td><td class="num">'+num2(l.unitCost)+'</td><td>'+(l.batch||'—')+'</td><td>'+locationName(v.warehouseId,l.locationId)+'</td><td class="mono">'+(l.costCenterCode||'—')+'</td><td>'+(l.costCenterName||'—')+'</td><td class="num">'+num2(net)+'</td>'+
       (editable?'<td><a onclick="removeDisbursementLine(\''+v.id+'\','+i+')">حذف</a></td>':'')+'</tr>';
-  }).join(''):'<tr><td colspan="10"><div class="empty">لم تتم إضافة أصناف بعد</div></td></tr>';
-  const totalsRow=v.lines.length?('<tr style="font-weight:800;background:var(--wh-row-alt)"><td colspan="2">المجموع</td><td class="num">'+num2(v.lines.reduce((a,l)=>a+(l.qty||0),0))+'</td><td></td><td></td><td></td><td></td><td></td><td class="num">'+num2(v.lines.reduce((a,l)=>a+(l.qty||0)*(l.unitCost||0),0))+'</td>'+(editable?'<td></td>':'')+'</tr>'):'';
+  }).join(''):'<tr><td colspan="11"><div class="empty">لم تتم إضافة أصناف بعد</div></td></tr>';
+  const totalsRow=v.lines.length?('<tr style="font-weight:800;background:var(--wh-row-alt)"><td colspan="2">المجموع</td><td class="num">'+num2(v.lines.reduce((a,l)=>a+(l.qty||0),0))+'</td><td></td><td></td><td></td><td></td><td></td><td></td><td class="num">'+num2(v.lines.reduce((a,l)=>a+(l.qty||0)*(l.unitCost||0),0))+'</td>'+(editable?'<td></td>':'')+'</tr>'):'';
   html+='<div class="portlet"><div class="portlet-h"><span>📦 الأصناف</span></div><div class="portlet-b">'+itemsForm+
-    '<table class="ns" style="margin-top:14px"><thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>الكمية</th><th>الوحدة</th><th>سعر الوحدة</th><th>Batch</th><th>رقم مركز التكلفة</th><th>اسم مركز التكلفة</th><th>الصافي</th>'+(editable?'<th></th>':'')+'</tr></thead><tbody>'+
+    '<table class="ns" style="margin-top:14px"><thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>الكمية</th><th>الوحدة</th><th>سعر الوحدة</th><th>Batch</th><th>موقع التخزين</th><th>رقم مركز التكلفة</th><th>اسم مركز التكلفة</th><th>الصافي</th>'+(editable?'<th></th>':'')+'</tr></thead><tbody>'+
     linesRows+totalsRow+'</tbody></table></div></div>';
 
   html+='<div class="portlet"><div class="portlet-h" style="cursor:pointer" onclick="toggleAdvSectionDis()"><span>⚙ خيارات متقدمة</span><span>'+(window._advOpenDis?'▲':'▼')+'</span></div>'+
@@ -2245,7 +2348,7 @@ function addDisbursementLine(id){
   const it=itemById(val('dl_item'));if(!it){toast('⚠ من فضلك اختر الصنف');return;}
   const qty=Number(val('dl_qty'))||1,price=Number(val('dl_price'))||it.standardCost||0;
   const cc=lookupVal('dl_cc');
-  v.lines.push({itemId:it.id,qty,unitId:val('dl_unit')||it.unitId,unitCost:price,batch:val('dl_batch'),
+  v.lines.push({itemId:it.id,qty,unitId:val('dl_unit')||it.unitId,unitCost:price,batch:val('dl_batch'),locationId:val('dl_loc')||'',
     costCenterCode:cc.num,costCenterName:cc.name});
   persist();render();toast('✓ تم إضافة الصنف');
 }
@@ -2271,10 +2374,10 @@ function removeDisbursementAttachment(id,i){
 function postDisbursement(id){
   const v=DB.disbursementVouchers.find(x=>x.id===id);if(!v||v.status!=='pending')return;
   if(!v.lines.length){toast('⚠ أضف صنف واحد على الأقل قبل الترحيل');return;}
-  const short=v.lines.find(l=>stockQty(l.itemId,v.warehouseId)<l.qty);
-  if(short){toast('✕ الرصيد غير كافٍ لهذا الصنف في المخزن المحدد');return;}
+  const short=v.lines.find(l=>stockQty(l.itemId,v.warehouseId,l.locationId)<l.qty);
+  if(short){toast(short.locationId?'✕ الرصيد غير كافٍ لهذا الصنف في الموقع المحدد':'✕ الرصيد غير كافٍ لهذا الصنف في المخزن المحدد');return;}
   v.status='posted';
-  v.lines.forEach(l=>{DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:v.warehouseId,itemId:l.itemId,direction:'out',
+  v.lines.forEach(l=>{DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:v.warehouseId,locationId:l.locationId||'',itemId:l.itemId,direction:'out',
     qty:l.qty,unitCost:l.unitCost!=null?l.unitCost:itemById(l.itemId).standardCost,date:v.date,refType:'إذن صرف',refId:v.id});});
   if(!v.entryNo)v.entryNo=String(260000+DB.disbursementVouchers.indexOf(v));
   logActivity('✅','ترحيل إذن الصرف '+v.code);
@@ -2364,17 +2467,18 @@ function deliveryDetailPage(id){
       fAIn('dvl_price','سعر الوحدة','0','number',false)+
       fAIn('dvl_batch','BATCH','','text',false)+
     '</div><div class="field-grid" style="grid-template-columns:repeat(2,1fr);margin-top:10px">'+
+      fALocSel('dvl_loc','موقع التخزين (المسلّم منه)',v.warehouseId,'',false)+
       fALookup('dvl_cc','مركز التكلفة','رقم مركز التكلفة','اسم مركز التكلفة','','',false)+
     '</div><div style="margin-top:10px"><button class="btn btn-p btn-sm" onclick="addDeliveryLine(\''+v.id+'\')">＋ إضافة</button></div>';
   }
   const linesRows=v.lines.length?v.lines.map((l,i)=>{
     const it=itemById(l.itemId)||{};const u=DB.units.find(x=>x.id===l.unitId)||{};const net=(l.qty||0)*(l.unitCost||0);
-    return '<tr><td class="mono">'+(it.code||'—')+'</td><td>'+(it.nameAr||'—')+'</td><td class="num">'+num2(l.qty)+'</td><td>'+(u.nameAr||'—')+'</td><td class="num">'+num2(l.unitCost)+'</td><td>'+(l.batch||'—')+'</td><td class="mono">'+(l.costCenterCode||'—')+'</td><td>'+(l.costCenterName||'—')+'</td><td class="num">'+num2(net)+'</td>'+
+    return '<tr><td class="mono">'+(it.code||'—')+'</td><td>'+(it.nameAr||'—')+'</td><td class="num">'+num2(l.qty)+'</td><td>'+(u.nameAr||'—')+'</td><td class="num">'+num2(l.unitCost)+'</td><td>'+(l.batch||'—')+'</td><td>'+locationName(v.warehouseId,l.locationId)+'</td><td class="mono">'+(l.costCenterCode||'—')+'</td><td>'+(l.costCenterName||'—')+'</td><td class="num">'+num2(net)+'</td>'+
       (editable?'<td><a onclick="removeDeliveryLine(\''+v.id+'\','+i+')">حذف</a></td>':'')+'</tr>';
-  }).join(''):'<tr><td colspan="10"><div class="empty">لم تتم إضافة أصناف بعد</div></td></tr>';
-  const totalsRow=v.lines.length?('<tr style="font-weight:800;background:var(--wh-row-alt)"><td colspan="2">المجموع</td><td class="num">'+num2(v.lines.reduce((a,l)=>a+(l.qty||0),0))+'</td><td></td><td></td><td></td><td></td><td></td><td class="num">'+num2(v.lines.reduce((a,l)=>a+(l.qty||0)*(l.unitCost||0),0))+'</td>'+(editable?'<td></td>':'')+'</tr>'):'';
+  }).join(''):'<tr><td colspan="11"><div class="empty">لم تتم إضافة أصناف بعد</div></td></tr>';
+  const totalsRow=v.lines.length?('<tr style="font-weight:800;background:var(--wh-row-alt)"><td colspan="2">المجموع</td><td class="num">'+num2(v.lines.reduce((a,l)=>a+(l.qty||0),0))+'</td><td></td><td></td><td></td><td></td><td></td><td></td><td class="num">'+num2(v.lines.reduce((a,l)=>a+(l.qty||0)*(l.unitCost||0),0))+'</td>'+(editable?'<td></td>':'')+'</tr>'):'';
   html+='<div class="portlet"><div class="portlet-h"><span>📦 الأصناف</span></div><div class="portlet-b">'+itemsForm+
-    '<table class="ns" style="margin-top:14px"><thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>الكمية</th><th>الوحدة</th><th>سعر الوحدة</th><th>Batch</th><th>رقم مركز التكلفة</th><th>اسم مركز التكلفة</th><th>الصافي</th>'+(editable?'<th></th>':'')+'</tr></thead><tbody>'+
+    '<table class="ns" style="margin-top:14px"><thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>الكمية</th><th>الوحدة</th><th>سعر الوحدة</th><th>Batch</th><th>موقع التخزين</th><th>رقم مركز التكلفة</th><th>اسم مركز التكلفة</th><th>الصافي</th>'+(editable?'<th></th>':'')+'</tr></thead><tbody>'+
     linesRows+totalsRow+'</tbody></table></div></div>';
 
   html+='<div class="portlet"><div class="portlet-h" style="cursor:pointer" onclick="toggleAdvSectionDlv()"><span>⚙ خيارات متقدمة</span><span>'+(window._advOpenDlv?'▲':'▼')+'</span></div>'+
@@ -2411,7 +2515,7 @@ function addDeliveryLine(id){
   const it=itemById(val('dvl_item'));if(!it){toast('⚠ من فضلك اختر الصنف');return;}
   const qty=Number(val('dvl_qty'))||1,price=Number(val('dvl_price'))||it.standardCost||0;
   const cc=lookupVal('dvl_cc');
-  v.lines.push({itemId:it.id,qty,unitId:val('dvl_unit')||it.unitId,unitCost:price,batch:val('dvl_batch'),
+  v.lines.push({itemId:it.id,qty,unitId:val('dvl_unit')||it.unitId,unitCost:price,batch:val('dvl_batch'),locationId:val('dvl_loc')||'',
     costCenterCode:cc.num,costCenterName:cc.name});
   persist();render();toast('✓ تم إضافة الصنف');
 }
@@ -2429,10 +2533,10 @@ function saveDeliveryAdvanced(id){
 function postDelivery(id){
   const v=DB.deliveryVouchers.find(x=>x.id===id);if(!v||v.status!=='draft')return;
   if(!v.lines.length){toast('⚠ أضف صنف واحد على الأقل قبل الترحيل');return;}
-  const short=v.lines.find(l=>stockQty(l.itemId,v.warehouseId)<l.qty);
-  if(short){toast('✕ الرصيد غير كافٍ لهذا الصنف في المخزن المحدد');return;}
+  const short=v.lines.find(l=>stockQty(l.itemId,v.warehouseId,l.locationId)<l.qty);
+  if(short){toast(short.locationId?'✕ الرصيد غير كافٍ لهذا الصنف في الموقع المحدد':'✕ الرصيد غير كافٍ لهذا الصنف في المخزن المحدد');return;}
   v.status='posted';
-  v.lines.forEach(l=>{DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:v.warehouseId,itemId:l.itemId,direction:'out',
+  v.lines.forEach(l=>{DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:v.warehouseId,locationId:l.locationId||'',itemId:l.itemId,direction:'out',
     qty:l.qty,unitCost:l.unitCost!=null?l.unitCost:itemById(l.itemId).standardCost,date:v.date,refType:'إذن تسليم',refId:v.id});});
   if(!v.entryNo)v.entryNo=String(270000+DB.deliveryVouchers.indexOf(v));
   logActivity('✅','ترحيل إذن التسليم '+v.code);
@@ -2512,17 +2616,18 @@ function receiptDetailPage(id){
       fAIn('rvl_price','سعر الوحدة','0','number',false)+
       fAIn('rvl_batch','BATCH','','text',false)+
     '</div><div class="field-grid" style="grid-template-columns:repeat(2,1fr);margin-top:10px">'+
+      fALocSel('rvl_loc','موقع التخزين (المستلم فيه)',v.warehouseId,'',false)+
       fALookup('rvl_cc','مركز التكلفة','رقم مركز التكلفة','اسم مركز التكلفة','','',false)+
     '</div><div style="margin-top:10px"><button class="btn btn-p btn-sm" onclick="addReceiptLine(\''+v.id+'\')">＋ إضافة</button></div>';
   }
   const linesRows=v.lines.length?v.lines.map((l,i)=>{
     const it=itemById(l.itemId)||{};const u=DB.units.find(x=>x.id===l.unitId)||{};const net=(l.qty||0)*(l.unitCost||0);
-    return '<tr><td class="mono">'+(it.code||'—')+'</td><td>'+(it.nameAr||'—')+'</td><td class="num">'+num2(l.qty)+'</td><td>'+(u.nameAr||'—')+'</td><td class="num">'+num2(l.unitCost)+'</td><td>'+(l.batch||'—')+'</td><td class="mono">'+(l.costCenterCode||'—')+'</td><td>'+(l.costCenterName||'—')+'</td><td class="num">'+num2(net)+'</td>'+
+    return '<tr><td class="mono">'+(it.code||'—')+'</td><td>'+(it.nameAr||'—')+'</td><td class="num">'+num2(l.qty)+'</td><td>'+(u.nameAr||'—')+'</td><td class="num">'+num2(l.unitCost)+'</td><td>'+(l.batch||'—')+'</td><td>'+locationName(v.warehouseId,l.locationId)+'</td><td class="mono">'+(l.costCenterCode||'—')+'</td><td>'+(l.costCenterName||'—')+'</td><td class="num">'+num2(net)+'</td>'+
       (editable?'<td><a onclick="removeReceiptLine(\''+v.id+'\','+i+')">حذف</a></td>':'')+'</tr>';
-  }).join(''):'<tr><td colspan="10"><div class="empty">لم تتم إضافة أصناف بعد</div></td></tr>';
-  const totalsRow=v.lines.length?('<tr style="font-weight:800;background:var(--wh-row-alt)"><td colspan="2">المجموع</td><td class="num">'+num2(v.lines.reduce((a,l)=>a+(l.qty||0),0))+'</td><td></td><td></td><td></td><td></td><td></td><td class="num">'+num2(v.lines.reduce((a,l)=>a+(l.qty||0)*(l.unitCost||0),0))+'</td>'+(editable?'<td></td>':'')+'</tr>'):'';
+  }).join(''):'<tr><td colspan="11"><div class="empty">لم تتم إضافة أصناف بعد</div></td></tr>';
+  const totalsRow=v.lines.length?('<tr style="font-weight:800;background:var(--wh-row-alt)"><td colspan="2">المجموع</td><td class="num">'+num2(v.lines.reduce((a,l)=>a+(l.qty||0),0))+'</td><td></td><td></td><td></td><td></td><td></td><td></td><td class="num">'+num2(v.lines.reduce((a,l)=>a+(l.qty||0)*(l.unitCost||0),0))+'</td>'+(editable?'<td></td>':'')+'</tr>'):'';
   html+='<div class="portlet"><div class="portlet-h"><span>📦 الأصناف</span></div><div class="portlet-b">'+itemsForm+
-    '<table class="ns" style="margin-top:14px"><thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>الكمية</th><th>الوحدة</th><th>سعر الوحدة</th><th>Batch</th><th>رقم مركز التكلفة</th><th>اسم مركز التكلفة</th><th>الصافي</th>'+(editable?'<th></th>':'')+'</tr></thead><tbody>'+
+    '<table class="ns" style="margin-top:14px"><thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>الكمية</th><th>الوحدة</th><th>سعر الوحدة</th><th>Batch</th><th>موقع التخزين</th><th>رقم مركز التكلفة</th><th>اسم مركز التكلفة</th><th>الصافي</th>'+(editable?'<th></th>':'')+'</tr></thead><tbody>'+
     linesRows+totalsRow+'</tbody></table></div></div>';
 
   html+='<div class="portlet"><div class="portlet-h" style="cursor:pointer" onclick="toggleAdvSectionRcv()"><span>⚙ خيارات متقدمة</span><span>'+(window._advOpenRcv?'▲':'▼')+'</span></div>'+
@@ -2555,7 +2660,7 @@ function addReceiptLine(id){
   const it=itemById(val('rvl_item'));if(!it){toast('⚠ من فضلك اختر الصنف');return;}
   const qty=Number(val('rvl_qty'))||1,price=Number(val('rvl_price'))||it.standardCost||0;
   const cc=lookupVal('rvl_cc');
-  v.lines.push({itemId:it.id,qty,unitId:val('rvl_unit')||it.unitId,unitCost:price,batch:val('rvl_batch'),
+  v.lines.push({itemId:it.id,qty,unitId:val('rvl_unit')||it.unitId,unitCost:price,batch:val('rvl_batch'),locationId:val('rvl_loc')||'',
     costCenterCode:cc.num,costCenterName:cc.name});
   persist();render();toast('✓ تم إضافة الصنف');
 }
@@ -2573,7 +2678,7 @@ function postReceipt(id){
   const v=DB.receiptVouchers.find(x=>x.id===id);if(!v||v.status!=='draft')return;
   if(!v.lines.length){toast('⚠ أضف صنف واحد على الأقل قبل الترحيل');return;}
   v.status='posted';
-  v.lines.forEach(l=>{DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:v.warehouseId,itemId:l.itemId,direction:'in',
+  v.lines.forEach(l=>{DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:v.warehouseId,locationId:l.locationId||'',itemId:l.itemId,direction:'in',
     qty:l.qty,unitCost:l.unitCost,date:v.date,refType:'إذن استلام',refId:v.id});});
   if(!v.entryNo)v.entryNo=String(280000+DB.receiptVouchers.indexOf(v));
   logActivity('✅','ترحيل إذن الاستلام '+v.code+' — تم تحديث الرصيد');
@@ -2741,7 +2846,7 @@ function ensureMaterialExtras(r){
   }
   r.lines.forEach(l=>{
     l.unitId=l.unitId||(itemById(l.itemId)||{}).unitId||(DB.units[0]||{}).id;
-    l.batch=l.batch||'';l.costCenterCode=l.costCenterCode||'';l.costCenterName=l.costCenterName||'';
+    l.batch=l.batch||'';l.locationId=l.locationId||'';l.costCenterCode=l.costCenterCode||'';l.costCenterName=l.costCenterName||'';
   });
   r.convertedVoucherId=r.convertedVoucherId||null;
   r._ext=true;
@@ -2929,7 +3034,7 @@ function ensureTempExtras(r){
   }
   r.lines.forEach(l=>{
     l.unitId=l.unitId||(itemById(l.itemId)||{}).unitId||(DB.units[0]||{}).id;
-    l.batch=l.batch||'';l.costCenterCode=l.costCenterCode||'';l.costCenterName=l.costCenterName||'';
+    l.batch=l.batch||'';l.locationId=l.locationId||'';l.costCenterCode=l.costCenterCode||'';l.costCenterName=l.costCenterName||'';
   });
   if(!r.status||r.status==='قائم')r.status='active';
   if(r.issuedDate===undefined)r.issuedDate=r.status!=='draft'?r.date:null;
@@ -3141,17 +3246,17 @@ function issueTempRequest(id){
   const r=DB.tempReceiptRequests.find(x=>x.id===id);if(!r||r.status!=='draft')return;
   if(!r.lines.length){toast('⚠ أضف صنف واحد على الأقل قبل تأكيد الاستلام');return;}
   r.status='active';r.issuedDate=dstr(new Date());
-  r.lines.forEach(l=>{DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:r.warehouseId,itemId:l.itemId,direction:'in',
+  r.lines.forEach(l=>{DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:r.warehouseId,locationId:l.locationId||'',itemId:l.itemId,direction:'in',
     qty:l.qty,unitCost:itemById(l.itemId).standardCost,date:r.date,refType:'استلام مؤقت',refId:r.id});});
   logActivity('✅','تأكيد استلام أصناف طلب '+r.code+' — عهدة مؤقتة حتى '+r.dueDate);
   persist();render();toast('✓ تم استلام الأصناف — عهدة قائمة حتى '+r.dueDate);
 }
 function returnTempRequest(id){
   const r=DB.tempReceiptRequests.find(x=>x.id===id);if(!r||r.status!=='active')return;
-  const short=r.lines.find(l=>stockQty(l.itemId,r.warehouseId)<l.qty);
+  const short=r.lines.find(l=>stockQty(l.itemId,r.warehouseId,l.locationId)<l.qty);
   if(short){toast('✕ الرصيد غير كافٍ لأحد الأصناف لإتمام الإرجاع');return;}
   r.status='returned';r.returnedDate=dstr(new Date());
-  r.lines.forEach(l=>{DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:r.warehouseId,itemId:l.itemId,direction:'out',
+  r.lines.forEach(l=>{DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:r.warehouseId,locationId:l.locationId||'',itemId:l.itemId,direction:'out',
     qty:l.qty,unitCost:itemById(l.itemId).standardCost,date:r.returnedDate,refType:'إرجاع استلام مؤقت',refId:r.id});});
   logActivity('↩','إرجاع أصناف طلب استلام مؤقت '+r.code+' لصاحبها');
   persist();render();toast('✓ تم إرجاع الأصناف وإقفال الطلب');
@@ -3177,7 +3282,7 @@ function ensureReservationExtras(r){
   r.lines.forEach(l=>{
     l.unitId=l.unitId||(itemById(l.itemId)||{}).unitId||(DB.units[0]||{}).id;
     l.unitCost=l.unitCost!==undefined?l.unitCost:((itemById(l.itemId)||{}).standardCost||0);
-    l.batch=l.batch||'';l.costCenterCode=l.costCenterCode||'';l.costCenterName=l.costCenterName||'';
+    l.batch=l.batch||'';l.locationId=l.locationId||'';l.costCenterCode=l.costCenterCode||'';l.costCenterName=l.costCenterName||'';
   });
   r.status=r.status||'نشط';
   r.convertedVoucherId=r.convertedVoucherId||null;
@@ -3470,16 +3575,19 @@ function transferDetailPage(id){
       fASel('tl_unit','الوحدة',DB.units.map(u=>u.nameAr),DB.units.map(u=>u.id),(DB.units[0]||{}).id,false)+
       fAIn('tl_price','السعر','0','number',false)+
       fAIn('tl_batch','BATCH','','text',false)+
+    '</div><div class="field-grid" style="grid-template-columns:repeat(2,1fr);margin-top:10px">'+
+      fALocSel('tl_loc','موقع التخزين بالمخزن المحول منه',t.fromWarehouseId,'',false)+
+      fALocSel('tl_toloc','موقع التخزين بالمخزن المحول له',t.toWarehouseId,'',false)+
     '</div><div style="margin-top:10px"><button class="btn btn-p btn-sm" onclick="addTransferLine(\''+t.id+'\')">＋ إضافة</button></div>';
   }
   const linesRows=t.lines.length?t.lines.map((l,i)=>{
     const it=itemById(l.itemId)||{};const u=DB.units.find(x=>x.id===l.unitId)||{};const net=(l.qtyDoc||0)*(l.unitCost||0);
-    return '<tr><td class="mono">'+(it.code||'—')+'</td><td>'+(it.nameAr||'—')+'</td><td class="num">'+num2(l.qtyDoc)+'</td><td class="num">'+num2(l.qtyIssued)+'</td><td class="num">'+num2(l.qtyReceived)+'</td><td>'+(u.nameAr||'—')+'</td><td class="num">'+num2(l.unitCost)+'</td><td>'+(l.batch||'—')+'</td><td class="num">'+num2(net)+'</td>'+
+    return '<tr><td class="mono">'+(it.code||'—')+'</td><td>'+(it.nameAr||'—')+'</td><td class="num">'+num2(l.qtyDoc)+'</td><td class="num">'+num2(l.qtyIssued)+'</td><td class="num">'+num2(l.qtyReceived)+'</td><td>'+(u.nameAr||'—')+'</td><td class="num">'+num2(l.unitCost)+'</td><td>'+(l.batch||'—')+'</td><td>'+locationName(t.fromWarehouseId,l.locationId)+'</td><td>'+locationName(t.toWarehouseId,l.toLocationId)+'</td><td class="num">'+num2(net)+'</td>'+
       (editable?'<td><a onclick="removeTransferLine(\''+t.id+'\','+i+')">حذف</a></td>':'')+'</tr>';
-  }).join(''):'<tr><td colspan="10"><div class="empty">لم تتم إضافة أصناف بعد</div></td></tr>';
-  const totalsRow=t.lines.length?('<tr style="font-weight:800;background:var(--wh-row-alt)"><td colspan="2">المجموع</td><td class="num">'+num2(t.lines.reduce((a,l)=>a+(l.qtyDoc||0),0))+'</td><td class="num">'+num2(t.lines.reduce((a,l)=>a+(l.qtyIssued||0),0))+'</td><td class="num">'+num2(t.lines.reduce((a,l)=>a+(l.qtyReceived||0),0))+'</td><td></td><td></td><td></td><td class="num">'+num2(t.lines.reduce((a,l)=>a+(l.qtyDoc||0)*(l.unitCost||0),0))+'</td>'+(editable?'<td></td>':'')+'</tr>'):'';
+  }).join(''):'<tr><td colspan="12"><div class="empty">لم تتم إضافة أصناف بعد</div></td></tr>';
+  const totalsRow=t.lines.length?('<tr style="font-weight:800;background:var(--wh-row-alt)"><td colspan="2">المجموع</td><td class="num">'+num2(t.lines.reduce((a,l)=>a+(l.qtyDoc||0),0))+'</td><td class="num">'+num2(t.lines.reduce((a,l)=>a+(l.qtyIssued||0),0))+'</td><td class="num">'+num2(t.lines.reduce((a,l)=>a+(l.qtyReceived||0),0))+'</td><td></td><td></td><td></td><td></td><td></td><td class="num">'+num2(t.lines.reduce((a,l)=>a+(l.qtyDoc||0)*(l.unitCost||0),0))+'</td>'+(editable?'<td></td>':'')+'</tr>'):'';
   html+='<div class="portlet"><div class="portlet-h"><span>📦 الأصناف</span></div><div class="portlet-b">'+itemsForm+
-    '<table class="ns" style="margin-top:14px"><thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>الكمية في السند</th><th>الكمية المنصرفة</th><th>الكمية المسلمة</th><th>الوحدة</th><th>سعر الوحدة</th><th>Batch</th><th>الصافي</th>'+(editable?'<th></th>':'')+'</tr></thead><tbody>'+
+    '<table class="ns" style="margin-top:14px"><thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>الكمية في السند</th><th>الكمية المنصرفة</th><th>الكمية المسلمة</th><th>الوحدة</th><th>سعر الوحدة</th><th>Batch</th><th>موقع المصدر</th><th>موقع الوجهة</th><th>الصافي</th>'+(editable?'<th></th>':'')+'</tr></thead><tbody>'+
     linesRows+totalsRow+'</tbody></table></div></div>';
 
   html+='<div class="portlet"><div class="portlet-h" style="cursor:pointer" onclick="toggleAdvSectionTrf()"><span>⚙ خيارات متقدمة</span><span>'+(window._advOpenTrf?'▲':'▼')+'</span></div>'+
@@ -3519,7 +3627,8 @@ function addTransferLine(id){
   const t=DB.transferDocs.find(x=>x.id===id);if(!t||t.status!=='pending_issue')return;
   const it=itemById(val('tl_item'));if(!it){toast('⚠ من فضلك اختر الصنف');return;}
   const qty=Number(val('tl_qty'))||1,price=Number(val('tl_price'))||it.standardCost||0;
-  t.lines.push({itemId:it.id,qtyDoc:qty,qtyIssued:0,qtyReceived:0,unitId:val('tl_unit')||it.unitId,unitCost:price,batch:val('tl_batch')});
+  t.lines.push({itemId:it.id,qtyDoc:qty,qtyIssued:0,qtyReceived:0,unitId:val('tl_unit')||it.unitId,unitCost:price,batch:val('tl_batch'),
+    locationId:val('tl_loc')||'',toLocationId:val('tl_toloc')||''});
   persist();render();toast('✓ تم إضافة الصنف');
 }
 function removeTransferLine(id,i){
@@ -3544,16 +3653,16 @@ function removeTransferAttachment(id,i){
 function confirmTransferIssue(id){
   const t=DB.transferDocs.find(x=>x.id===id);if(!t||t.status!=='pending_issue')return;
   if(!t.lines.length){toast('⚠ أضف صنف واحد على الأقل قبل تأكيد الصرف');return;}
-  const short=t.lines.find(l=>stockQty(l.itemId,t.fromWarehouseId)<l.qtyDoc);
-  if(short){toast('✕ الرصيد غير كافٍ لأحد الأصناف في المخزن المرسل');return;}
+  const short=t.lines.find(l=>stockQty(l.itemId,t.fromWarehouseId,l.locationId)<l.qtyDoc);
+  if(short){toast(short.locationId?'✕ الرصيد غير كافٍ لأحد الأصناف في الموقع المحدد بالمخزن المرسل':'✕ الرصيد غير كافٍ لأحد الأصناف في المخزن المرسل');return;}
   t.lines.forEach(l=>{l.qtyIssued=l.qtyDoc;
-    DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:t.fromWarehouseId,itemId:l.itemId,direction:'out',
+    DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:t.fromWarehouseId,locationId:l.locationId||'',itemId:l.itemId,direction:'out',
       qty:l.qtyDoc,unitCost:l.unitCost,date:t.date,refType:'تحويل صادر',refId:t.id});});
   const issId='ISS'+(DB.disbursementVouchers.length+1);
   const issCode='ISS-2026-'+String(DB.disbursementVouchers.length+1).padStart(4,'0');
   const issV=ensureDisbursementExtras({id:issId,code:issCode,warehouseId:t.fromWarehouseId,branchId:t.fromBranchId,
     description:'تحويل مخزني صادر '+(t.docNo||t.code),date:t.date,status:'posted',entryNo:String(260000+DB.disbursementVouchers.length),
-    lines:t.lines.map(l=>({itemId:l.itemId,qty:l.qtyDoc,unitId:l.unitId,unitCost:l.unitCost,batch:l.batch}))});
+    lines:t.lines.map(l=>({itemId:l.itemId,qty:l.qtyDoc,unitId:l.unitId,unitCost:l.unitCost,batch:l.batch,locationId:l.locationId||''}))});
   DB.disbursementVouchers.push(issV);
   t.issueVoucherId=issId;t.status='pending_receipt';
   logActivity('🔄','تأكيد الصرف لسند التحويل '+(t.docNo||t.code)+' — إنشاء إذن صرف '+issV.code);
@@ -3562,13 +3671,13 @@ function confirmTransferIssue(id){
 function confirmTransferReceipt(id){
   const t=DB.transferDocs.find(x=>x.id===id);if(!t||t.status!=='pending_receipt')return;
   t.lines.forEach(l=>{l.qtyReceived=l.qtyDoc;
-    DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:t.toWarehouseId,itemId:l.itemId,direction:'in',
+    DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:t.toWarehouseId,locationId:l.toLocationId||'',itemId:l.itemId,direction:'in',
       qty:l.qtyDoc,unitCost:l.unitCost,date:dstr(new Date()),refType:'تحويل وارد',refId:t.id});});
   const addId='ADD'+(DB.additionVouchers.length+1);
   const addCode='ADD-2026-'+String(DB.additionVouchers.length+1).padStart(4,'0');
   const addV=ensureAdditionExtras({id:addId,code:addCode,warehouseId:t.toWarehouseId,branchId:t.toBranchId,supplierId:'',
     description:'تحويل مخزني وارد '+(t.docNo||t.code),date:dstr(new Date()),status:'posted',entryNo:String(261000+DB.additionVouchers.length),
-    lines:t.lines.map(l=>({itemId:l.itemId,qty:l.qtyDoc,unitId:l.unitId,batch:l.batch}))});
+    lines:t.lines.map(l=>({itemId:l.itemId,qty:l.qtyDoc,unitId:l.unitId,batch:l.batch,locationId:l.toLocationId||''}))});
   DB.additionVouchers.push(addV);
   t.additionVoucherId=addId;t.status='posted';
   logActivity('✅','تأكيد الاستلام لسند التحويل '+(t.docNo||t.code)+' — إنشاء إذن إضافة '+addV.code);
@@ -3736,7 +3845,7 @@ function finalizeCount(sessionId){
   const s=DB.countSessions.find(x=>x.id===sessionId);if(!s)return;
   s.lines.forEach(l=>{
     if(l.actualQty!==null&&l.variance!==0){
-      DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:s.warehouseId,itemId:l.itemId,
+      DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:s.warehouseId,locationId:l.locationId||'',itemId:l.itemId,
         direction:l.variance>0?'in':'out',qty:Math.abs(l.variance),unitCost:itemById(l.itemId).standardCost,
         date:dstr(new Date()),refType:'تسوية جرد',refId:s.id});
     }
@@ -3793,7 +3902,7 @@ function exportCntResults(s){
 function createCountSettlement(){
   const s=cntResCurrentSession();if(!s)return;
   if(s.settlementIssueId||s.settlementAdditionId){toast('⚠ تم إنشاء تسوية لهذه الجلسة مسبقًا');return;}
-  const rows=s.lines.map(l=>{const c=cntResLineCalc(l);return {itemId:l.itemId,unitId:c.it.unitId,unitCost:l.unitCost,shortage:c.shortageQty,surplus:c.surplusQty};});
+  const rows=s.lines.map(l=>{const c=cntResLineCalc(l);return {itemId:l.itemId,unitId:c.it.unitId,unitCost:l.unitCost,locationId:l.locationId||'',shortage:c.shortageQty,surplus:c.surplusQty};});
   const shortLines=rows.filter(r=>r.shortage>0), surplusLines=rows.filter(r=>r.surplus>0);
   if(!shortLines.length&&!surplusLines.length){toast('⚠ لا توجد فروقات لإنشاء تسوية');return;}
   const brId=effBranchId(s);
@@ -3802,9 +3911,9 @@ function createCountSettlement(){
     const issCode='ISS-2026-'+String(DB.disbursementVouchers.length+1).padStart(4,'0');
     const issV=ensureDisbursementExtras({id:issId,code:issCode,warehouseId:s.warehouseId,branchId:brId,
       description:'تسوية عجز جرد رقم '+(s.no||s.id),date:s.countDate,status:'posted',entryNo:String(260000+DB.disbursementVouchers.length),
-      lines:shortLines.map(r=>({itemId:r.itemId,qty:r.shortage,unitId:r.unitId,unitCost:r.unitCost}))});
+      lines:shortLines.map(r=>({itemId:r.itemId,qty:r.shortage,unitId:r.unitId,unitCost:r.unitCost,locationId:r.locationId||''}))});
     DB.disbursementVouchers.push(issV);
-    shortLines.forEach(r=>DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:s.warehouseId,itemId:r.itemId,direction:'out',
+    shortLines.forEach(r=>DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:s.warehouseId,locationId:r.locationId||'',itemId:r.itemId,direction:'out',
       qty:r.shortage,unitCost:r.unitCost,date:s.countDate,refType:'تسوية جرد - عجز',refId:s.id}));
     s.settlementIssueId=issId;s.settlementIssueCode=issV.code;
   }
@@ -3813,9 +3922,9 @@ function createCountSettlement(){
     const addCode='ADD-2026-'+String(DB.additionVouchers.length+1).padStart(4,'0');
     const addV=ensureAdditionExtras({id:addId,code:addCode,warehouseId:s.warehouseId,branchId:brId,supplierId:'',
       description:'تسوية زيادة جرد رقم '+(s.no||s.id),date:s.countDate,status:'posted',entryNo:String(261000+DB.additionVouchers.length),
-      lines:surplusLines.map(r=>({itemId:r.itemId,qty:r.surplus,unitId:r.unitId}))});
+      lines:surplusLines.map(r=>({itemId:r.itemId,qty:r.surplus,unitId:r.unitId,locationId:r.locationId||''}))});
     DB.additionVouchers.push(addV);
-    surplusLines.forEach(r=>DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:s.warehouseId,itemId:r.itemId,direction:'in',
+    surplusLines.forEach(r=>DB.stockLedger.push({id:'SL'+Date.now()+Math.random(),warehouseId:s.warehouseId,locationId:r.locationId||'',itemId:r.itemId,direction:'in',
       qty:r.surplus,unitCost:r.unitCost,date:s.countDate,refType:'تسوية جرد - زيادة',refId:s.id}));
     s.settlementAdditionId=addId;s.settlementAdditionCode=addV.code;
   }
