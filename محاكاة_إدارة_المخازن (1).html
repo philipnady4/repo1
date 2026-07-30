@@ -140,7 +140,7 @@
     <div class="top-ic" onclick="openCmdPalette()" title="Ctrl+K">⌘K أوامر سريعة</div>
     <div class="top-right">
       <div class="top-ic" onclick="toggleDarkMode()" id="darkToggleIc">🌙</div>
-      <div class="top-ic">🔔<span class="dot" id="alertCount">0</span></div>
+      <div class="top-ic" onclick="openNotificationCenter()" title="مركز الإشعارات">🔔<span class="dot" id="alertCount">0</span></div>
       <span class="co-name" style="border:none;padding:0">السنة المالية 2026</span>
       <select class="rolesel" id="roleSel" onchange="switchRole(this.value)"></select>
       <div class="top-user"><span id="userLabel">مدير المخازن</span><span class="av" id="userAv">م</span></div>
@@ -923,7 +923,7 @@ function renderRole(){
   sel.value=DB.session.role;
   document.getElementById('userLabel').textContent=ROLE_NAMES[DB.session.role];
   document.getElementById('userAv').textContent={manager:'م',storekeeper:'أ',purchasing:'ش',requester:'و'}[DB.session.role];
-  document.getElementById('alertCount').textContent=lowStockItems().length+DB.materialRequests.filter(r=>r.status==='pending').length;
+  document.getElementById('alertCount').textContent=collectNotifications().length;
 }
 let tab='dash';
 function go(k){tab=k;render();renderTabs();window.scrollTo(0,0);}
@@ -1143,20 +1143,77 @@ function toggleDarkMode(){
 /* مساعد للتنقل بين التابات الفرعية من أي مكان (بحث/أوامر سريعة) */
 function setSub(group,val){window['_sub_'+group]=val;}
 
+/* ---------------- مركز الإشعارات الموحّد ---------------- */
+const NOTIF_SEVERITIES=[{k:'critical',l:'حرج',badge:'r'},{k:'warning',l:'تحذير',badge:'a'},{k:'info',l:'معلومة',badge:'b'}];
+function collectNotifications(){
+  const arr=a=>Array.isArray(a)?a:[];
+  const out=[];
+  const low=arr(lowStockItems());
+  if(low.length)out.push({type:'lowStock',icon:'⚠️',severity:'critical',count:low.length,
+    text:'<b>'+low.length+'</b> صنف وصل لنقطة إعادة الطلب أو أقل — يستحق فتح طلب توريد قريبًا.',
+    action:()=>go('dash')});
+  const expired=arr(expiredBatches());
+  if(expired.length)out.push({type:'expiredBatches',icon:'⛔',severity:'critical',count:expired.length,
+    text:'<b>'+expired.length+'</b> باتش منتهي الصلاحية لسه موجود بالمخزون — يحتاج إخراج فوري (FEFO).',
+    action:()=>{go('settings');stgGo('batches');}});
+  const expiring=arr(nearExpiryBatches(60));
+  if(expiring.length)out.push({type:'nearExpiryBatches',icon:'⏳',severity:'warning',count:expiring.length,
+    text:'<b>'+expiring.length+'</b> باتش هينتهي خلال 60 يوم — رتّب صرفه الأول (FEFO).',
+    action:()=>{go('settings');stgGo('batches');}});
+  const pendingAdd=arr(DB.additionVouchers).filter(v=>v.status==='pending');
+  if(pendingAdd.length)out.push({type:'pendingAddition',icon:'📥',severity:'warning',count:pendingAdd.length,
+    text:'<b>'+pendingAdd.length+'</b> إذن إضافة بانتظار الاعتماد.',
+    action:()=>{go('operations');opsGo('addition');}});
+  const pendingIss=arr(DB.disbursementVouchers).filter(v=>v.status==='pending');
+  if(pendingIss.length)out.push({type:'pendingDisbursement',icon:'📤',severity:'warning',count:pendingIss.length,
+    text:'<b>'+pendingIss.length+'</b> إذن صرف بانتظار الاعتماد.',
+    action:()=>{go('operations');opsGo('disbursement');}});
+  const pendingMR=arr(DB.materialRequests).filter(r=>r.status==='pending');
+  if(pendingMR.length)out.push({type:'materialRequests',icon:'📨',severity:pendingMR.length>5?'warning':'info',count:pendingMR.length,
+    text:'صندوق طلبات المواد فيه <b>'+pendingMR.length+'</b> طلب معلّق.',
+    action:()=>{go('operations');opsGo('material');}});
+  const docs=arr(DB.transferDocs);
+  const pendingIssueDocs=docs.filter(t=>t.status==='pending_issue');
+  if(pendingIssueDocs.length)out.push({type:'transferPendingIssue',icon:'🔄',severity:'warning',count:pendingIssueDocs.length,
+    text:'<b>'+pendingIssueDocs.length+'</b> سند تحويل بانتظار تأكيد الصرف.',
+    action:()=>{go('transfers');trfGo('pending');}});
+  const pendingReceiptDocs=docs.filter(t=>t.status==='pending_receipt');
+  if(pendingReceiptDocs.length)out.push({type:'transferPendingReceipt',icon:'📦',severity:'warning',count:pendingReceiptDocs.length,
+    text:'<b>'+pendingReceiptDocs.length+'</b> سند تحويل بانتظار تأكيد الاستلام.',
+    action:()=>{go('transfers');trfGo('pending');}});
+  const trfReq=arr(DB.transferRequests);
+  if(trfReq.length)out.push({type:'transferRequests',icon:'🧾',severity:'info',count:trfReq.length,
+    text:'<b>'+trfReq.length+'</b> طلب تحويل بين المخازن لسه مش متأكّد منه (إضافة أو صرف).',
+    action:()=>go('transfers')});
+  return out;
+}
+let _notifActions=[];
+function runNotifAction(idx){
+  const n=_notifActions[idx];
+  closeOv();
+  if(n&&typeof n.action==='function')n.action();
+}
+function openNotificationCenter(){
+  const notifs=collectNotifications();
+  _notifActions=notifs;
+  if(!notifs.length){ov('🔔 مركز الإشعارات','<div class="empty">لا توجد إشعارات — كل المؤشرات ضمن النطاق الطبيعي 👏</div>');return;}
+  const body=NOTIF_SEVERITIES.map(sv=>{
+    const group=notifs.filter(n=>n.severity===sv.k);
+    if(!group.length)return '';
+    return '<div class="sec-t">'+sv.l+' <span class="badge '+sv.badge+'">'+group.length+'</span></div>'+
+      group.map(n=>'<div class="portlet-b" style="cursor:pointer;padding:8px 4px;display:flex;gap:8px;align-items:flex-start" onclick="runNotifAction('+notifs.indexOf(n)+')">'+
+        '<span>'+n.icon+'</span><span>'+n.text+'</span></div>').join('');
+  }).join('');
+  ov('🔔 مركز الإشعارات ('+notifs.length+')',body);
+}
+
 /* ---------------- الرئيسية (لوحة القيادة) ---------------- */
 function generateInsights(){
-  const out=[];
-  const low=lowStockItems();
-  const expiring=nearExpiryBatches(60);
-  const expired=expiredBatches();
-  const pendingMR=DB.materialRequests.filter(r=>r.status==='pending');
-  const pendingTransfers=DB.transferRequests.length;
-  if(low.length)out.push('<b>'+low.length+'</b> صنف وصل لنقطة إعادة الطلب أو أقل — يستحق فتح طلب توريد قريبًا.');
-  if(expired.length)out.push('<b>'+expired.length+'</b> باتش منتهي الصلاحية لسه موجود بالمخزون — يحتاج إخراج فوري (FEFO).');
-  else if(expiring.length)out.push('<b>'+expiring.length+'</b> باتش هينتهي خلال 60 يوم — رتّب صرفه الأول (FEFO).');
-  if(pendingMR.length>5)out.push('صندوق طلبات المواد فيه <b>'+pendingMR.length+'</b> طلب متراكم يستاهل تفريغه.');
-  else if(pendingMR.length===0)out.push('صندوق طلبات المواد فارغ تمامًا 👏');
-  if(pendingTransfers)out.push('<b>'+pendingTransfers+'</b> طلب تحويل بين المخازن لسه مش متأكّد منه (إضافة أو صرف).');
+  const notifs=collectNotifications();
+  const has=t=>notifs.some(n=>n.type===t);
+  const out=notifs.filter(n=>!(n.type==='nearExpiryBatches'&&has('expiredBatches'))
+    &&!(n.type==='materialRequests'&&n.severity==='info')).map(n=>n.text);
+  if(!notifs.some(n=>n.type==='materialRequests'))out.push('صندوق طلبات المواد فارغ تمامًا 👏');
   const totalVal=totalStockValue();
   out.push('القيمة الإجمالية الحالية للمخزون: <b>'+money(totalVal,'ر.س')+'</b> عبر '+DB.warehouses.length+' مخازن.');
   if(!out.length)out.push('كل المؤشرات ضمن النطاق الطبيعي حاليًا.');
@@ -3810,6 +3867,7 @@ function confirmTransferReceipt(id){
 /* ---------------- جرد المخزون ---------------- */
 let cntSub='freeze';
 let cntDraft=null;
+let cntActiveSessionId='';
 function cntGo(k){if(k!=='freeze')cntDraft=null;cntSub=k;render();}
 function viewCount(){
   const subs=[{k:'freeze',l:'تجميد الأرصدة'},{k:'actual',l:'الجرد الفعلي'},{k:'results',l:'نتائج الجرد'}];
@@ -3823,8 +3881,8 @@ function viewCount(){
 function cntFreezeView(){
   if(cntDraft)return cntFreezeFormView();
   return note('تجميد الأرصدة بيوقف أي حركة إضافة/صرف على المخزن أثناء الجرد الفعلي، لضمان دقة المقارنة.')+
-    '<div class="portlet"><div class="portlet-h"><span>❄️ جلسات الجرد</span><span class="ph-act" onclick="startNewCountDraft()">＋ بدء جرد جديد</span></div><table class="ns"><thead><tr><th>الرقم</th><th>الفرع</th><th>المخزن</th><th>تاريخ التجميد</th><th>عدد الأصناف</th><th>الحالة</th></tr></thead><tbody>'+
-    (DB.countSessions.length?DB.countSessions.map(c=>'<tr><td>'+(c.no||c.id)+'</td><td>'+branchNameOf(c.branchId)+'</td><td>'+warehouseNameOf(c.warehouseId)+'</td><td>'+c.freezeDate+'</td><td class="num">'+c.lines.length+'</td><td><span class="badge a">'+c.status+'</span></td></tr>').join(''):'<tr><td colspan="6"><div class="empty">لا توجد جلسات جرد بعد</div></td></tr>')+
+    '<div class="portlet"><div class="portlet-h"><span>❄️ جلسات الجرد</span><span class="ph-act" onclick="startNewCountDraft()">＋ بدء جرد جديد</span></div><table class="ns"><thead><tr><th>الرقم</th><th>الفرع</th><th>المخزن</th><th>النوع</th><th>تاريخ التجميد</th><th>عدد الأصناف</th><th>الحالة</th></tr></thead><tbody>'+
+    (DB.countSessions.length?DB.countSessions.map(c=>'<tr><td>'+(c.no||c.id)+'</td><td>'+branchNameOf(c.branchId)+'</td><td>'+warehouseNameOf(c.warehouseId)+'</td><td>'+cntSessionTypeLabel(c)+'</td><td>'+c.freezeDate+'</td><td class="num">'+c.lines.length+'</td><td><span class="badge a">'+c.status+'</span></td></tr>').join(''):'<tr><td colspan="7"><div class="empty">لا توجد جلسات جرد بعد</div></td></tr>')+
     '</tbody></table></div>';
 }
 function nextCountNo(){
@@ -3840,6 +3898,7 @@ function startNewCountDraft(){
     warehouseId:'',
     categoryId:'ALL',
     itemCode:'',itemName:'',notes:'',
+    countType:'full',selectedItemIds:[],
     filters:{code:'',name:'',unit:'',cost:'',balance:'',total:''},
     lines:[],page:1,pageSize:6
   };
@@ -3860,9 +3919,38 @@ function loadCountDraftItems(){
   if(cntDraft.itemCode)items=items.filter(it=>it.code.toLowerCase().indexOf(cntDraft.itemCode.toLowerCase())>-1);
   if(cntDraft.itemName)items=items.filter(it=>it.nameAr.indexOf(cntDraft.itemName)>-1);
   cntDraft.lines=items.map(it=>({itemId:it.id,systemQty:stockQty(it.id,cntDraft.warehouseId),unitCost:it.standardCost}));
+  cntDraft.selectedItemIds=(cntDraft.selectedItemIds||[]).filter(id=>cntDraft.lines.some(l=>l.itemId===id));
   cntDraft.filters={code:'',name:'',unit:'',cost:'',balance:'',total:''};
   cntDraft.page=1;
   render();toast('✓ تم تحديث الأصناف — '+cntDraft.lines.length+' صنف');
+}
+function syncCntDraftFields(){
+  if(!cntDraft||!document.getElementById('cnt_wh'))return;
+  cntDraft.date=val('cnt_date')||cntDraft.date;
+  cntDraft.branchId=val('cnt_branch');
+  cntDraft.warehouseId=val('cnt_wh');
+  cntDraft.categoryId=val('cnt_cat');
+  cntDraft.itemCode=val('cnt_itemcode');
+  cntDraft.itemName=val('cnt_itemname');
+  cntDraft.notes=val('cnt_notes');
+}
+function cntSetCountType(v){
+  syncCntDraftFields();
+  cntDraft.countType=(v==='cycle')?'cycle':'full';
+  if(cntDraft.countType==='full')cntDraft.selectedItemIds=[];
+  render();
+}
+function toggleCntItemSelect(itemId){
+  if(!cntDraft)return;
+  syncCntDraftFields();
+  cntDraft.selectedItemIds=cntDraft.selectedItemIds||[];
+  const i=cntDraft.selectedItemIds.indexOf(itemId);
+  if(i>-1)cntDraft.selectedItemIds.splice(i,1);else cntDraft.selectedItemIds.push(itemId);
+  render();
+}
+function cntDraftSelectedLines(){
+  const ids=cntDraft.selectedItemIds||[];
+  return cntDraft.lines.filter(l=>ids.indexOf(l.itemId)>-1);
 }
 function cntDraftFilteredLines(){
   const f=cntDraft.filters;
@@ -3900,6 +3988,11 @@ function cntFreezeFormView(){
   const pages=Math.max(1,Math.ceil(filtered.length/d.pageSize));
   if(d.page>pages)d.page=pages;
   const pageRows=filtered.slice((d.page-1)*d.pageSize,(d.page-1)*d.pageSize+d.pageSize);
+  const isCycle=d.countType==='cycle';
+  const typeRow='<div class="field-grid" style="grid-template-columns:repeat(2,1fr);margin-top:8px">'+
+    fldSel2('cnt_type','نوع الجرد',['جرد كامل','جرد دوري/جزئي'],['full','cycle'],d.countType||'full','cntSetCountType(this.value)')+
+    (isCycle?'<div class="fld"><label>الأصناف المختارة</label><input readonly value="'+(d.selectedItemIds||[]).length+' صنف"></div>':'')+
+    '</div>';
   const header='<div class="portlet" style="margin-bottom:14px"><div class="portlet-h"><span>📋 بيانات الجرد</span></div><div class="portlet-b">'+
     '<div class="field-grid" style="grid-template-columns:repeat(4,1fr)">'+
     fldIn('cnt_no','الرقم',d.no,'text').replace('<input','<input readonly')+
@@ -3910,19 +4003,20 @@ function cntFreezeFormView(){
     fldSel2('cnt_cat','الفئة',['الكل'].concat(DB.itemCategories.map(c=>c.nameAr)),['ALL'].concat(DB.itemCategories.map(c=>c.id)),d.categoryId,'')+
     fldIn('cnt_itemcode','رقم الصنف',d.itemCode,'text')+
     fldIn('cnt_itemname','اسم الصنف',d.itemName,'text')+
-    '</div><div class="field-grid" style="grid-template-columns:1fr;margin-top:8px">'+fldIn('cnt_notes','ملاحظات',d.notes,'text')+'</div>'+
+    '</div>'+typeRow+'<div class="field-grid" style="grid-template-columns:1fr;margin-top:8px">'+fldIn('cnt_notes','ملاحظات',d.notes,'text')+'</div>'+
     '<div style="margin-top:12px"><button class="btn btn-p" onclick="loadCountDraftItems()">تحديث الاصناف</button></div>'+
     '</div></div>';
   const filterCell=(key,ph)=>'<input type="text" placeholder="'+(ph||'')+'" value="'+(d.filters[key]||'')+'" style="width:100%;padding:5px 7px;font-size:11.5px;border:1px solid var(--wh-line);border-radius:4px" oninput="updCntFilter(\''+key+'\',this.value)">';
   const table='<div class="portlet"><div class="portlet-h"><span>ارصدة وتكاليف اصناف الجرد</span><span style="display:flex;gap:8px">'+
     '<button class="btn btn-sm" onclick="exportCountDraftItems()">⬆ تصدير</button><button class="btn btn-sm" onclick="window.print()">🖶 طباعة</button></span></div>'+
-    '<table class="ns"><thead><tr><th>رقم الصنف</th><th>اسم الصنف</th><th>اسم الوحدة</th><th>تكلفة الوحدة</th><th>الرصيد</th><th>إجمالي التكلفة</th></tr>'+
-    '<tr>'+['code','name','unit','cost','balance','total'].map(k=>'<td>'+filterCell(k)+'</td>').join('')+'</tr>'+
+    '<table class="ns"><thead><tr>'+(isCycle?'<th>اختيار</th>':'')+'<th>رقم الصنف</th><th>اسم الصنف</th><th>اسم الوحدة</th><th>تكلفة الوحدة</th><th>الرصيد</th><th>إجمالي التكلفة</th></tr>'+
+    '<tr>'+(isCycle?'<td></td>':'')+['code','name','unit','cost','balance','total'].map(k=>'<td>'+filterCell(k)+'</td>').join('')+'</tr>'+
     '</thead><tbody>'+
     (pageRows.length?pageRows.map(l=>{const it=itemById(l.itemId);
-      return '<tr><td>'+it.code+'</td><td>'+it.nameAr+'</td><td>'+unitById(it.unitId)+'</td><td class="num">'+l.unitCost+'</td><td class="num">'+l.systemQty.toFixed(3)+'</td><td class="num">'+(l.systemQty*l.unitCost).toFixed(2)+'</td></tr>';}).join(''):
-      '<tr><td colspan="6"><div class="empty">اختر المخزن واضغط "تحديث الاصناف" لعرض الأرصدة</div></td></tr>')+
-    '</tbody>'+(filtered.length?'<tfoot><tr style="font-weight:700"><td colspan="2">المجموع</td><td></td><td class="num">'+sumUnitCost.toFixed(2)+'</td><td class="num">'+totalBalance.toFixed(3)+'</td><td class="num">'+totalCost.toFixed(2)+'</td></tr></tfoot>':'')+
+      const selCell=isCycle?'<td><input type="checkbox" '+((d.selectedItemIds||[]).indexOf(l.itemId)>-1?'checked':'')+' onchange="toggleCntItemSelect(\''+l.itemId+'\')"></td>':'';
+      return '<tr>'+selCell+'<td>'+it.code+'</td><td>'+it.nameAr+'</td><td>'+unitById(it.unitId)+'</td><td class="num">'+l.unitCost+'</td><td class="num">'+l.systemQty.toFixed(3)+'</td><td class="num">'+(l.systemQty*l.unitCost).toFixed(2)+'</td></tr>';}).join(''):
+      '<tr><td colspan="'+(isCycle?7:6)+'"><div class="empty">اختر المخزن واضغط "تحديث الاصناف" لعرض الأرصدة</div></td></tr>')+
+    '</tbody>'+(filtered.length?'<tfoot><tr style="font-weight:700"><td colspan="'+(isCycle?3:2)+'">المجموع</td><td></td><td class="num">'+sumUnitCost.toFixed(2)+'</td><td class="num">'+totalBalance.toFixed(3)+'</td><td class="num">'+totalCost.toFixed(2)+'</td></tr></tfoot>':'')+
     '</table>'+
     '<div style="display:flex;align-items:center;justify-content:space-between;padding:10px 16px;font-size:11.5px;color:var(--wh-ink-dim)">'+
     '<span>'+filtered.length+' عنصر في '+pages+' صفحة</span>'+
@@ -3938,22 +4032,45 @@ function cntFreezeFormView(){
 }
 function saveCountDraft(){
   const d=cntDraft;
+  syncCntDraftFields();
   if(!d.warehouseId){toast('⚠ اختر المخزن أولاً');return;}
   if(!d.lines.length){toast('⚠ اضغط "تحديث الاصناف" أولاً قبل الحفظ');return;}
+  const countType=d.countType==='cycle'?'cycle':'full';
+  const lines=countType==='cycle'?cntDraftSelectedLines():d.lines;
+  if(countType==='cycle'&&!lines.length){toast('⚠ اختر أصناف الجرد الدوري أولاً');return;}
+  const sessionId='CNT'+(DB.countSessions.length+1);
   DB.countSessions.unshift({
-    id:'CNT'+(DB.countSessions.length+1),no:d.no,branchId:d.branchId,warehouseId:d.warehouseId,
+    id:sessionId,no:d.no,branchId:d.branchId,warehouseId:d.warehouseId,
     categoryId:d.categoryId,notes:d.notes,freezeDate:d.date,status:'جارٍ',
-    lines:d.lines.map(l=>({itemId:l.itemId,systemQty:l.systemQty,unitCost:l.unitCost,actualQty:null,variance:0}))
+    countType:countType,
+    title:(countType==='cycle'?'جرد دوري':'جرد كامل')+' رقم '+d.no+' — '+warehouseNameOf(d.warehouseId),
+    lines:lines.map(l=>({itemId:l.itemId,systemQty:l.systemQty,unitCost:l.unitCost,actualQty:null,variance:0}))
   });
-  logActivity('🧮','بدء جلسة جرد جديدة رقم '+d.no+' — '+warehouseNameOf(d.warehouseId));
+  cntActiveSessionId=sessionId;
+  logActivity('🧮','بدء '+(countType==='cycle'?'جلسة جرد دوري':'جلسة جرد كامل')+' رقم '+d.no+' — '+warehouseNameOf(d.warehouseId)+' ('+lines.length+' صنف)');
   cntDraft=null;
   persist();render();toast('✓ تم تجميد الأرصدة وبدء الجرد');
 }
+function cntSessionType(s){return s&&s.countType==='cycle'?'cycle':'full';}
+function cntSessionTypeLabel(s){return cntSessionType(s)==='cycle'?'<span class="badge a">دوري</span>':'<span class="badge b">كامل</span>';}
+function cntActiveSessions(){return DB.countSessions.filter(c=>c.status==='جارٍ');}
+function cntCurrentActiveSession(){
+  const active=cntActiveSessions();
+  if(!active.length)return null;
+  return active.find(c=>c.id===cntActiveSessionId)||active[0];
+}
+function cntSelectActiveSession(id){cntActiveSessionId=id;render();}
 function cntActualView(){
-  const session=DB.countSessions.find(c=>c.status==='جارٍ');
+  const active=cntActiveSessions();
+  const session=cntCurrentActiveSession();
   if(!session)return '<div class="portlet"><div class="empty">لا توجد جلسة جرد جارية حاليًا</div></div>';
-  return note('أدخل الكمية الفعلية اللي اتعدّت يدويًا لكل صنف — الفرق (Variance) هيتحسب تلقائيًا.')+
-    '<div class="portlet"><div class="portlet-h"><span>📝 إدخال الجرد الفعلي — '+warehouseNameOf(session.warehouseId)+'</span></div><table class="ns"><thead><tr><th>الصنف</th><th>الرصيد الدفتري</th><th>الكمية الفعلية</th><th>الفرق</th></tr></thead><tbody>'+
+  const sessionsList='<div class="portlet" style="margin-bottom:14px"><div class="portlet-h"><span>🧷 الجلسات النشطة ('+active.length+')</span></div>'+
+    '<table class="ns"><thead><tr><th>الرقم</th><th>المخزن</th><th>النوع</th><th>عدد الأصناف</th><th>تاريخ التجميد</th><th></th></tr></thead><tbody>'+
+    active.map(c=>'<tr'+(c.id===session.id?' style="background:rgba(46,125,125,.08)"':'')+'><td>'+(c.no||c.id)+'</td><td>'+warehouseNameOf(c.warehouseId)+'</td><td>'+cntSessionTypeLabel(c)+'</td><td class="num">'+c.lines.length+'</td><td>'+c.freezeDate+'</td>'+
+      '<td>'+(c.id===session.id?'<span class="badge g">مختارة</span>':'<button class="btn btn-sm" onclick="cntSelectActiveSession(\''+c.id+'\')">اختيار</button>')+'</td></tr>').join('')+
+    '</tbody></table></div>';
+  return sessionsList+note('أدخل الكمية الفعلية اللي اتعدّت يدويًا لكل صنف — الفرق (Variance) هيتحسب تلقائيًا.')+
+    '<div class="portlet"><div class="portlet-h"><span>📝 إدخال الجرد الفعلي — '+(session.title||warehouseNameOf(session.warehouseId))+'</span>'+cntSessionTypeLabel(session)+'</div><table class="ns"><thead><tr><th>الصنف</th><th>الرصيد الدفتري</th><th>الكمية الفعلية</th><th>الفرق</th></tr></thead><tbody>'+
     session.lines.map((l,idx)=>{const it=itemById(l.itemId);
       return '<tr><td>'+(it?it.nameAr:'—')+'</td><td class="num">'+l.systemQty+'</td><td class="num"><input type="number" value="'+(l.actualQty!==null?l.actualQty:'')+'" style="width:80px;padding:5px" onchange="updateCountLine(\''+session.id+'\','+idx+',this.value)"></td><td class="num">'+(l.actualQty!==null?(l.variance>0?'<span class="badge g">+'+l.variance+'</span>':l.variance<0?'<span class="badge r">'+l.variance+'</span>':'<span class="badge m">0</span>'):'—')+'</td></tr>';}).join('')+
     '</tbody></table></div>'+
@@ -3975,12 +4092,15 @@ function finalizeCount(sessionId){
     }
   });
   s.status='مكتمل';
-  logActivity('✅','اعتماد نتائج الجرد وتسوية الرصيد — '+warehouseNameOf(s.warehouseId));
+  if(cntActiveSessionId===s.id)cntActiveSessionId='';
+  logActivity('✅','اعتماد نتائج الجرد وتسوية الرصيد — '+(s.title||warehouseNameOf(s.warehouseId)));
   persist();render();toast('✓ تم تسوية الرصيد حسب نتائج الجرد');
 }
 let cntResWarehouseId='';
 function cntResCurrentSession(){
   if(!cntResWarehouseId)return null;
+  const selected=DB.countSessions.find(c=>c.id===cntActiveSessionId&&c.warehouseId===cntResWarehouseId);
+  if(selected)return selected;
   return DB.countSessions.find(c=>c.warehouseId===cntResWarehouseId&&c.status==='جارٍ')||
          DB.countSessions.find(c=>c.warehouseId===cntResWarehouseId)||null;
 }
